@@ -29,10 +29,21 @@ Robustness of the shell escape (`Program.run_shell`, the "DOS Shell"). No API ch
   (such as `tvdemo/sysinfo.py`) is missing.
 - User guide: what the shell escape does not protect against, and how to recover.
 
-Known limits: signal handlers can only be changed in the main thread, so `run_shell`
-called from another thread does not hold off Ctrl-C and Ctrl-Break. A hard kill leaves
-the input mode and code page (Windows) or raw mode (POSIX) as the program set them; see
-the user guide for recovery.
+Known limits:
+
+- Signal handlers can only be changed in the main thread, so `run_shell` called from
+  another thread does not hold off Ctrl-C and Ctrl-Break.
+- A hard kill leaves the input mode and code page (Windows) or raw mode (POSIX) as the
+  program set them; see the user guide for recovery.
+- Windows: the code pages are read when the terminal is created, the console modes at
+  its first start. A second terminal created while the first one runs records code page
+  65001 as the "original".
+- POSIX: there is no SIGTSTP handling. `kill -TSTP <pid>` from outside stops the program
+  in raw mode on the alternate screen; `fg` brings it back, otherwise type `reset`. A
+  final stop that runs from `atexit` while the program is in a background process group
+  can be stopped by SIGTTOU.
+- POSIX: `stop()` leaves the program's SIGWINCH and SIGCONT handlers installed (they only
+  wake the event loop; harmless).
 
 ## 1.0.0 (2026-11-29)
 
