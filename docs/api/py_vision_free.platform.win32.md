@@ -10,8 +10,17 @@ reader that pulls real ``INPUT_RECORD``s off the console needs Windows. VT
 output is enabled with ``ENABLE_VIRTUAL_TERMINAL_PROCESSING``; if that cannot
 be turned on we refuse (a legacy console is an explicit non-goal).
 
+The UI is drawn in a private console screen buffer, not in the buffer the
+program was started in: the shell escape, the end of the program and even a
+hard kill (when the console drops the buffer with its last handle) leave the
+text and the cursor of the user's own buffer as they were, and background
+writers that inherited the startup buffer cannot scribble over the UI. The original console modes, code pages and
+text attribute are read once, at the first ``start``, and put back at every
+``stop``.
+
 Parts of the console-mode handling follow ideas in magiblot/tvision's
-``win32con.cpp`` (Copyright 2019-2025 magiblot, MIT); no code is translated.
+``win32con.cpp`` and ``conctl.cpp`` (Copyright 2019-2025 magiblot, MIT); no
+code is translated.
 
 ## class Win32Terminal
 
@@ -27,7 +36,7 @@ Real Windows console terminal. Only constructed on win32.
 Win32Terminal.start() -> None
 ```
 
-Put the console into VT input and output mode and enter the alternate screen.
+Enter VT input and output mode in a private screen buffer (or the alternate screen).
 
 ### Win32Terminal.stop
 
@@ -35,7 +44,9 @@ Put the console into VT input and output mode and enter the alternate screen.
 Win32Terminal.stop() -> None
 ```
 
-Restore the screen and the original console modes and code pages.
+Back to the startup buffer with the original modes, code pages and colours.
+
+Safe to call more than once; the originals stay saved for the next ``start``.
 
 ### Win32Terminal.size
 

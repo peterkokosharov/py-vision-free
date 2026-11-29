@@ -426,10 +426,15 @@ Suspend the UI and run ``command`` (default: ``default_shell()``) in this consol
 
 The terminal goes back to normal mode (main screen, cooked input, cursor on),
 the screen is cleared and ``shell_banner(name)`` is printed; the
-child process inherits the console and is waited for. Ctrl-C meant for the
-child does not stop this program. Then the terminal is started again, the
-screen size read anew and every cell repainted. Returns the child's exit
-code, or -1 when it could not be started (the reason is logged).
+child process inherits the console and is waited for. Ctrl-C, Ctrl-Break and
+Ctrl-\ meant for the child do not stop this program, while the child and its
+programs keep the default reaction to them. Then the terminal is started
+again, the screen size read anew and every cell repainted. Returns the
+child's exit code, or -1 when it could not be started (the reason is logged).
+
+Not protected against (see the user guide): programs the shell leaves running
+in the background, a hard kill of this program, and on Windows a ``cmd`` left
+reading the console after such a kill.
 
 ### Program.popup_menu
 
@@ -520,13 +525,16 @@ Guarantee the terminal is restored on ``atexit`` and on fatal signals.
 
 A killed or crashing process must not leave the tty in raw/alt-screen mode
 with the cursor hidden. We register an ``atexit`` handler plus a handler for
-``SIGTERM`` (and ``SIGHUP`` where it exists; neither is guaranteed on
-Windows) that restores cooked mode, the main screen and the cursor by
+``SIGTERM``, ``SIGHUP`` and ``SIGBREAK`` (Ctrl-Break on Windows), each where
+it exists, that restores cooked mode, the main screen and the cursor by
 calling ``terminal.stop()`` -- which is idempotent.
 
 After restoring, the signal is passed on: if the previous disposition was a
 Python callable it is called (chaining), otherwise the default disposition
 is put back and the signal re-raised so the exit status is still correct.
+``SIGBREAK`` cannot be re-raised to this process alone (Windows would send
+it to every process in the console), so it ends the process with the exit
+status of an unhandled Ctrl-Break instead.
 A signal that is ignored (``SIG_IGN``, e.g. under ``nohup``) or handled
 from C (``getsignal`` returns ``None``) is left alone. A restore that fails
 because the tty is already gone is swallowed so it can neither mask the

@@ -10,7 +10,10 @@ A ``SIGWINCH`` self-pipe turns resizes into events and ``wake()`` writes the
 same pipe so a worker thread can break a blocked ``select``. A lone ESC is
 promoted to an ``Esc`` key only once a fixed deadline (50 ms after the last
 byte of the pending sequence) has passed; a wake or a short app timer only
-shortens one wait and never flushes a sequence early.
+shortens one wait and never flushes a sequence early. ``SIGCONT`` (after
+``kill -STOP`` and ``fg``) uses the same pipe: raw mode and the alternate screen
+are set again and the screen is repainted. The tty attributes the program found
+are read once, at the first ``start``, and put back at every ``stop``.
 
 Parts follow ideas in magiblot/tvision's ``termio.cpp``/``sigwinch.cpp``
 (Copyright 2019-2025 magiblot, MIT); no code is translated.
@@ -31,6 +34,9 @@ PosixTerminal.start() -> None
 ```
 
 Enter raw mode, switch to the alternate screen, enable mouse and paste reports.
+
+The tty settings the program found are read only at the first start; after a
+shell escape the terminal is first taken back into our process group.
 
 ### PosixTerminal.stop
 

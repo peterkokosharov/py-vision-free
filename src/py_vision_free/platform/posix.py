@@ -9,7 +9,10 @@ A ``SIGWINCH`` self-pipe turns resizes into events and ``wake()`` writes the
 same pipe so a worker thread can break a blocked ``select``. A lone ESC is
 promoted to an ``Esc`` key only once a fixed deadline (50 ms after the last
 byte of the pending sequence) has passed; a wake or a short app timer only
-shortens one wait and never flushes a sequence early.
+shortens one wait and never flushes a sequence early. ``SIGCONT`` (after
+``kill -STOP`` and ``fg``) uses the same pipe: raw mode and the alternate screen
+are set again and the screen is repainted. The tty attributes the program found
+are read once, at the first ``start``, and put back at every ``stop``.
 
 Parts follow ideas in magiblot/tvision's ``termio.cpp``/``sigwinch.cpp``
 (Copyright 2019-2025 magiblot, MIT); no code is translated.
@@ -71,6 +74,8 @@ class PosixTerminal:
     _decoder: VTInputDecoder
     _old_attrs: list[Any] | None
     _started: bool
+    _saved = False  # the original tty attributes have been read (once)
+    _dirty = False  # start() changed the tty; stop() has something to undo
 
     def __init__(self) -> None:
         if sys.platform == "win32":
@@ -102,39 +107,96 @@ class PosixTerminal:
         return self.profile is None or self.profile.mouse_enabled
 
     def start(self) -> None:
-        """Enter raw mode, switch to the alternate screen, enable mouse and paste reports."""
+        """Enter raw mode, switch to the alternate screen, enable mouse and paste reports.
+
+        The tty settings the program found are read only at the first start; after a
+        shell escape the terminal is first taken back into our process group."""
         if sys.platform == "win32":
             raise RuntimeError("PosixTerminal is not available on Windows")
         import signal
 
-        self._old_attrs = self._termios.tcgetattr(self._fd)
+        if self._saved:
+            self._reclaim_foreground()
+        else:
+            self._old_attrs = self._termios.tcgetattr(self._fd)
+            self._saved = True
+        self._dirty = True
         self._tty.setraw(self._fd)
-        mouse = "\x1b[?1000h\x1b[?1002h\x1b[?1006h" if self._mouse_on() else ""
-        self.write("\x1b[?1049h\x1b[?25l" + mouse + "\x1b[?2004h")
-        try:  # noqa: SIM105 (the except clause carries the reason)
-            signal.signal(signal.SIGWINCH, self._on_winch)
-        except (ValueError, OSError):
-            pass  # not in the main thread
+        self.write(self._enter_sequence())
+        for name, handler in (("SIGWINCH", self._on_winch), ("SIGCONT", self._on_cont)):
+            try:  # noqa: SIM105 (the except clause carries the reason)
+                signal.signal(getattr(signal, name), handler)
+            except (ValueError, OSError, AttributeError):
+                pass  # not in the main thread
         self._started = True
+
+    def _enter_sequence(self) -> str:
+        mouse = "\x1b[?1000h\x1b[?1002h\x1b[?1006h" if self._mouse_on() else ""
+        return "\x1b[?1049h\x1b[?25l" + mouse + "\x1b[?2004h"
+
+    def _in_foreground(self) -> bool:
+        if sys.platform == "win32":
+            return True
+        try:
+            return os.tcgetpgrp(self._fd) == os.getpgrp()
+        except OSError:
+            return True  # no controlling tty: nothing to take back
+
+    def _reclaim_foreground(self) -> None:
+        """Make our process group the terminal's foreground group again.
+
+        An interactive shell that put itself in the foreground and then died hard
+        (``kill -9 $$``) cannot hand the terminal back; ``tcsetattr`` from a
+        background group would stop us with SIGTTOU. ``tcsetpgrp`` with SIGTTOU
+        ignored around it takes the terminal back."""
+        if sys.platform == "win32" or self._in_foreground():
+            return
+        import signal
+
+        try:
+            old = signal.signal(signal.SIGTTOU, signal.SIG_IGN)
+        except (ValueError, OSError):
+            old = None  # not in the main thread: try anyway
+        try:
+            with contextlib.suppress(OSError):
+                os.tcsetpgrp(self._fd, os.getpgrp())
+        finally:
+            if old is not None:
+                with contextlib.suppress(ValueError, OSError, TypeError):
+                    signal.signal(signal.SIGTTOU, old)
 
     def _on_winch(self, *_a) -> None:
         with contextlib.suppress(OSError):
             os.write(self._wake_w, b"W")
 
+    def _on_cont(self, *_a) -> None:
+        with contextlib.suppress(OSError):
+            os.write(self._wake_w, b"C")
+
+    def _resume(self) -> None:
+        """After SIGCONT (``kill -STOP`` then ``fg``): raw mode and the alternate screen
+        again, since the parent shell had the terminal in the meantime. In the
+        background nothing is touched (``fg`` sends SIGCONT once more)."""
+        if not self._started or not self._in_foreground():
+            return
+        with contextlib.suppress(OSError, getattr(self._termios, "error", OSError)):
+            self._tty.setraw(self._fd)
+        self.write(self._enter_sequence())
+
     def stop(self) -> None:
         """Restore the screen and the original tty settings. Safe to call more than once."""
         if self._started:
             mouse = "\x1b[?1006l\x1b[?1002l\x1b[?1000l" if self._mouse_on() else ""
-            self.write("\x1b[?2004l" + mouse + "\x1b[?25h\x1b[?1049l")
-        if self._started:
+            self.write("\x1b[0m\x1b[?2004l" + mouse + "\x1b[?25h\x1b[?1049l")
             self._drain_input()
-        self._started = False
-        if self._old_attrs is not None:
-            attrs, self._old_attrs = self._old_attrs, None  # idempotent
+        changed = self._started or self._dirty
+        self._started = self._dirty = False
+        if changed and self._old_attrs is not None:
             # TCSAFLUSH: wait for our reset sequences to go out and drop unread
             # input, so in-flight mouse reports / typed-ahead keys are not
-            # echoed into the shell as garbage in front of its prompt.
-            self._termios.tcsetattr(self._fd, self._termios.TCSAFLUSH, attrs)
+            # echoed into the shell as garbage in front of its prompt. The saved
+            # attributes stay for the next start (the shell may change the tty).
+            self._termios.tcsetattr(self._fd, self._termios.TCSAFLUSH, self._old_attrs)
 
     def _drain_input(self) -> None:
         """Swallow input still in flight after mouse reporting was switched off
@@ -210,10 +272,11 @@ class PosixTerminal:
         if self._wake_r in rlist:
             try:
                 data = os.read(self._wake_r, 4096)
-                if b"W" in data:
-                    resized = True
             except OSError:
-                pass
+                data = b""
+            if b"C" in data:
+                self._resume()
+            resized = b"W" in data or b"C" in data  # a resize event repaints everything
         if self._fd in rlist:
             try:
                 data = os.read(self._fd, 4096)

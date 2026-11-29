@@ -42,7 +42,7 @@ from .validate import (
 from .views import Group, Grow, Option, State, View
 from .window import Dialog, Window
 
-__version__ = "1.0.0"  # equal to pyproject.toml and the release tag (publish.yml checks)
+__version__ = "1.0.1"  # equal to pyproject.toml and the release tag (publish.yml checks)
 
 __all__ = [
     "__version__",

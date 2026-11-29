@@ -15,21 +15,39 @@ from pathlib import Path
 
 from py_vision_free.events import Command
 from py_vision_free.geometry import Rect
-from py_vision_free.widgets import Button, ListBox, ScrollBar
+from py_vision_free.widgets import Button, ListBox, ScrollBar, message_box
 from py_vision_free.window import Dialog
+
+# What a missing or broken sibling module raises while it is loaded.
+LOAD_ERRORS = (OSError, ImportError, SyntaxError)
 
 
 def load_sibling(name: str):
-    """Import ``<name>.py`` from this folder by path (cached in ``sys.modules``)."""
+    """Import ``<name>.py`` from this folder by path (cached in ``sys.modules``).
+
+    Raises one of :data:`LOAD_ERRORS` when the file is missing or does not load; a
+    failed load is not cached, so a restored file works on the next call."""
     key = f"_tvdemo_{name}"
     if key in sys.modules:
         return sys.modules[key]
     spec = importlib.util.spec_from_file_location(key, Path(__file__).with_name(f"{name}.py"))
-    assert spec is not None and spec.loader is not None
+    if spec is None or spec.loader is None:
+        raise ImportError(f"cannot load {name}.py")
     module = importlib.util.module_from_spec(spec)
     sys.modules[key] = module
-    spec.loader.exec_module(module)
+    try:
+        spec.loader.exec_module(module)
+    except BaseException:
+        del sys.modules[key]
+        raise
     return module
+
+
+def show_load_error(program, name: str, exc: BaseException) -> int:
+    """Tell the user that the demo module ``name`` could not be loaded (no crash)."""
+    reason = getattr(exc, "strerror", None) or exc
+    return message_box(program, f"Cannot load the demo module {name}.py:\n{reason}",
+                       "System info")
 
 
 def build_sysinfo_dialog(screen_w: int, screen_h: int, lines: list[str]) -> Dialog:
@@ -48,8 +66,13 @@ def build_sysinfo_dialog(screen_w: int, screen_h: int, lines: list[str]) -> Dial
 
 
 def show_sysinfo(program, info: dict | None = None) -> int:
-    """Collect the system information (or use ``info``) and show it modally."""
-    sysinfo = load_sibling("sysinfo")
+    """Collect the system information (or use ``info``) and show it modally.
+
+    When ``sysinfo.py`` is missing or broken an error box is shown instead."""
+    try:
+        sysinfo = load_sibling("sysinfo")
+    except LOAD_ERRORS as exc:
+        return show_load_error(program, "sysinfo", exc)
     info = info if info is not None else sysinfo.sysinfo()
     dlg = build_sysinfo_dialog(program.screen.width, program.screen.height,
                                sysinfo.summary_lines(info))
@@ -57,8 +80,12 @@ def show_sysinfo(program, info: dict | None = None) -> int:
 
 
 def about_line() -> str:
-    """``User: <name>  ·  OS: <os>`` for the About box (no slow hardware queries)."""
-    sysinfo = load_sibling("sysinfo")
+    """``User: <name>  ·  OS: <os>`` for the About box (no slow hardware queries); a
+    short note instead when ``sysinfo.py`` cannot be loaded."""
+    try:
+        sysinfo = load_sibling("sysinfo")
+    except LOAD_ERRORS:
+        return "(system information not available)"
     import os
     import platform
 

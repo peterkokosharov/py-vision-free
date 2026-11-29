@@ -9,13 +9,24 @@ reader that pulls real ``INPUT_RECORD``s off the console needs Windows. VT
 output is enabled with ``ENABLE_VIRTUAL_TERMINAL_PROCESSING``; if that cannot
 be turned on we refuse (a legacy console is an explicit non-goal).
 
+The UI is drawn in a private console screen buffer, not in the buffer the
+program was started in: the shell escape, the end of the program and even a
+hard kill (when the console drops the buffer with its last handle) leave the
+text and the cursor of the user's own buffer as they were, and background
+writers that inherited the startup buffer cannot scribble over the UI. The original console modes, code pages and
+text attribute are read once, at the first ``start``, and put back at every
+``stop``.
+
 Parts of the console-mode handling follow ideas in magiblot/tvision's
-``win32con.cpp`` (Copyright 2019-2025 magiblot, MIT); no code is translated.
+``win32con.cpp`` and ``conctl.cpp`` (Copyright 2019-2025 magiblot, MIT); no
+code is translated.
 """
 
 from __future__ import annotations
 
+import ctypes
 import sys
+from collections.abc import Callable
 from typing import Any
 
 from ..color import detect_depth
@@ -37,6 +48,57 @@ LEFT_ALT_PRESSED = 0x0002
 RIGHT_CTRL_PRESSED = 0x0004
 LEFT_CTRL_PRESSED = 0x0008
 SHIFT_PRESSED = 0x0010
+
+# Console modes set by start(): window, mouse and extended-flag input; processed VT output.
+_IN_MODE = 0x0008 | 0x0010 | 0x0080
+_OUT_MODE = 0x0001 | 0x0004 | 0x0008
+# Mouse reports on, cursor hidden; the leave string resets colours first (SGR 0).
+_ENTER = "\x1b[?25l\x1b[?1000h\x1b[?1006h"
+_LEAVE = "\x1b[0m\x1b[?1006l\x1b[?1000l\x1b[?25h"
+_ALT_ON, _ALT_OFF = "\x1b[?1049h", "\x1b[?1049l"  # only without a private buffer
+
+
+class _COORD(ctypes.Structure):
+    _fields_ = [("X", ctypes.c_short), ("Y", ctypes.c_short)]
+
+
+class _SMALL_RECT(ctypes.Structure):
+    _fields_ = [("Left", ctypes.c_short), ("Top", ctypes.c_short),
+                ("Right", ctypes.c_short), ("Bottom", ctypes.c_short)]
+
+
+class _CONSOLE_SCREEN_BUFFER_INFO(ctypes.Structure):
+    _fields_ = [("dwSize", _COORD), ("dwCursorPosition", _COORD),
+                ("wAttributes", ctypes.c_ushort), ("srWindow", _SMALL_RECT),
+                ("dwMaximumWindowSize", _COORD)]
+
+
+def _buffer_info(k32, handle) -> _CONSOLE_SCREEN_BUFFER_INFO | None:
+    """``GetConsoleScreenBufferInfo`` of ``handle``, or None when it fails."""
+    info = _CONSOLE_SCREEN_BUFFER_INFO()
+    return info if k32.GetConsoleScreenBufferInfo(handle, ctypes.byref(info)) else None
+
+
+def _screen_buffer_factory() -> Callable[[], Any]:
+    """A function that creates a private text-mode screen buffer (None on failure).
+
+    ``CreateConsoleScreenBuffer`` returns a pointer-sized handle; a prototype of our
+    own keeps the shared ``windll.kernel32`` untouched and the handle untruncated."""
+    if sys.platform != "win32":
+        return lambda: None
+    generic_rw = 0x80000000 | 0x40000000  # GENERIC_READ | GENERIC_WRITE
+    share_rw = 0x1 | 0x2  # FILE_SHARE_READ | FILE_SHARE_WRITE
+    textmode = 1  # CONSOLE_TEXTMODE_BUFFER
+    proto = ctypes.WINFUNCTYPE(ctypes.c_void_p, ctypes.c_ulong, ctypes.c_ulong,
+                               ctypes.c_void_p, ctypes.c_ulong, ctypes.c_void_p)
+    create = proto(("CreateConsoleScreenBuffer", ctypes.windll.kernel32))
+    invalid = ctypes.c_void_p(-1).value
+
+    def make() -> Any:
+        handle = create(generic_rw, share_rw, None, textmode, None)
+        return None if not handle or handle == invalid else ctypes.c_void_p(handle)
+
+    return make
 
 # Virtual key codes -> key names.
 _VK_NAMES = {
@@ -167,91 +229,120 @@ class Win32Terminal:
     # where __init__ refuses to run and its body is not analyzed.
     _k32: Any  # ctypes.windll.kernel32
     _hin: Any
-    _hout: Any
+    _hout: Any  # the buffer we draw in: the private buffer while started, else _hstd
     _old_in_mode: Any
     _old_out_mode: Any
     _old_in_cp: int
     _old_out_cp: int
     _wake_event: Any
     _started: bool
+    _hstd: Any = None  # the startup (standard output) screen buffer
+    _hbuf: Any = None  # the private screen buffer for the UI, None = draw in _hstd
+    _on_private = False  # _hbuf is the active screen buffer
+    _create_buffer: Callable[[], Any] | None = None
+    _old_attr: int | None = None  # the startup buffer's text attribute (colours)
+    _saved = False  # the original modes and colours have been read (once)
+    _dirty = False  # start() changed the console; stop() has something to undo
 
     def __init__(self) -> None:
         if sys.platform != "win32":
             raise RuntimeError("Win32Terminal is only available on Windows")
-        import ctypes
-        from ctypes import wintypes
-
-        self._ctypes = ctypes
-        self._wintypes = wintypes
         self._k32 = ctypes.windll.kernel32
         self._hin = self._k32.GetStdHandle(-10)  # STD_INPUT_HANDLE
-        self._hout = self._k32.GetStdHandle(-11)  # STD_OUTPUT_HANDLE
-        self._old_in_mode = wintypes.DWORD()
-        self._old_out_mode = wintypes.DWORD()
+        self._hstd = self._hout = self._k32.GetStdHandle(-11)  # STD_OUTPUT_HANDLE
         self._old_in_cp = self._k32.GetConsoleCP()
         self._old_out_cp = self._k32.GetConsoleOutputCP()
         self._wake_event = self._k32.CreateEventW(None, False, False, None)
+        self._create_buffer = _screen_buffer_factory()
         self._decoder = None  # set if VT input is ever enabled
         self._started = False
         self.depth = detect_depth()
 
-    def start(self) -> None:
-        """Put the console into VT input and output mode and enter the alternate screen."""
+    def _save_originals(self) -> None:
+        """Read the console modes and the text attribute the program found (first start only)."""
         k32 = self._k32
-        wintypes = self._wintypes
-        if not k32.GetConsoleMode(self._hin, self._ctypes.byref(self._old_in_mode)):
+        in_mode, out_mode = ctypes.c_ulong(), ctypes.c_ulong()
+        if not k32.GetConsoleMode(self._hin, ctypes.byref(in_mode)):
             raise RuntimeError("standard input is not a console")
-        if not k32.GetConsoleMode(self._hout, self._ctypes.byref(self._old_out_mode)):
+        if not k32.GetConsoleMode(self._hstd, ctypes.byref(out_mode)):
             raise RuntimeError("standard output is not a console")
-        ENABLE_WINDOW_INPUT = 0x0008
-        ENABLE_MOUSE_INPUT = 0x0010
-        ENABLE_EXTENDED_FLAGS = 0x0080
-        new_in = ENABLE_WINDOW_INPUT | ENABLE_MOUSE_INPUT | ENABLE_EXTENDED_FLAGS
-        k32.SetConsoleMode(self._hin, wintypes.DWORD(new_in))
-        ENABLE_PROCESSED_OUTPUT = 0x0001
-        ENABLE_VIRTUAL_TERMINAL_PROCESSING = 0x0004
-        DISABLE_NEWLINE_AUTO_RETURN = 0x0008
-        new_out = (ENABLE_PROCESSED_OUTPUT | ENABLE_VIRTUAL_TERMINAL_PROCESSING
-                   | DISABLE_NEWLINE_AUTO_RETURN)
-        if not k32.SetConsoleMode(self._hout, wintypes.DWORD(new_out)):
+        self._old_in_mode, self._old_out_mode = in_mode, out_mode
+        info = _buffer_info(k32, self._hstd)
+        self._old_attr = None if info is None else int(info.wAttributes)
+        self._saved = True
+
+    def _restore_originals(self) -> None:
+        k32 = self._k32
+        k32.SetConsoleMode(self._hin, self._old_in_mode)
+        k32.SetConsoleMode(self._hstd, self._old_out_mode)
+        k32.SetConsoleCP(self._old_in_cp)
+        k32.SetConsoleOutputCP(self._old_out_cp)
+        if self._old_attr is not None:
+            k32.SetConsoleTextAttribute(self._hstd, self._old_attr)
+
+    def _fit_private_buffer(self) -> None:
+        """Size the private buffer to the startup buffer's window (the shell may have resized it)."""
+        info = _buffer_info(self._k32, self._hstd)
+        if info is None:
+            return
+        w = info.srWindow.Right - info.srWindow.Left + 1
+        h = info.srWindow.Bottom - info.srWindow.Top + 1
+        rect = _SMALL_RECT(0, 0, w - 1, h - 1)
+        # The window may not be larger than its buffer: shrink the window first
+        # (fails harmlessly when growing), then size the buffer, then the window.
+        self._k32.SetConsoleWindowInfo(self._hbuf, True, ctypes.byref(rect))
+        self._k32.SetConsoleScreenBufferSize(self._hbuf, _COORD(w, h))
+        self._k32.SetConsoleWindowInfo(self._hbuf, True, ctypes.byref(rect))
+
+    def _activate_private_buffer(self) -> None:
+        """Make the private buffer the active one; without one, draw in the startup buffer."""
+        if self._hbuf is None and self._create_buffer is not None:
+            self._hbuf = self._create_buffer()
+        if self._hbuf is None:
+            return
+        self._fit_private_buffer()
+        if not self._k32.SetConsoleActiveScreenBuffer(self._hbuf):
+            self._k32.CloseHandle(self._hbuf)
+            self._hbuf = None
+            return
+        self._hout, self._on_private = self._hbuf, True
+
+    def start(self) -> None:
+        """Enter VT input and output mode in a private screen buffer (or the alternate screen)."""
+        k32 = self._k32
+        if not self._saved:
+            self._save_originals()
+        self._dirty = True
+        k32.SetConsoleMode(self._hin, ctypes.c_ulong(_IN_MODE))
+        self._activate_private_buffer()
+        if not k32.SetConsoleMode(self._hout, ctypes.c_ulong(_OUT_MODE)):
             self.stop()
             raise RuntimeError("cannot enable virtual terminal output (legacy console)")
         k32.SetConsoleCP(65001)
         k32.SetConsoleOutputCP(65001)
-        self.write("\x1b[?1049h\x1b[?25l\x1b[?1000h\x1b[?1006h")
+        self.write(("" if self._on_private else _ALT_ON) + _ENTER)
         self._started = True
 
     def stop(self) -> None:
-        """Restore the screen and the original console modes and code pages."""
+        """Back to the startup buffer with the original modes, code pages and colours.
+
+        Safe to call more than once; the originals stay saved for the next ``start``."""
         if self._started:
-            self.write("\x1b[?1006l\x1b[?1000l\x1b[?25h\x1b[?1049l")
+            self.write(_LEAVE + ("" if self._on_private else _ALT_OFF))
             # Drop unread mouse/key records (the release of the click that
             # chose Quit) so the shell does not receive them as input.
             self._k32.FlushConsoleInputBuffer(self._hin)
-        self._k32.SetConsoleMode(self._hin, self._old_in_mode)
-        self._k32.SetConsoleMode(self._hout, self._old_out_mode)
-        self._k32.SetConsoleCP(self._old_in_cp)
-        self._k32.SetConsoleOutputCP(self._old_out_cp)
-        self._started = False
+        if self._on_private:
+            self._k32.SetConsoleActiveScreenBuffer(self._hstd)
+            self._hout, self._on_private = self._hstd, False
+        if self._saved and (self._started or self._dirty):
+            self._restore_originals()
+        self._started = self._dirty = False
 
     def size(self) -> tuple[int, int]:
         """The visible console window size as ``(width, height)`` in cells."""
-        import ctypes
-
-        class COORD(ctypes.Structure):
-            _fields_ = [("X", ctypes.c_short), ("Y", ctypes.c_short)]
-
-        class SMALL_RECT(ctypes.Structure):
-            _fields_ = [("Left", ctypes.c_short), ("Top", ctypes.c_short),
-                        ("Right", ctypes.c_short), ("Bottom", ctypes.c_short)]
-
-        class CONSOLE_SCREEN_BUFFER_INFO(ctypes.Structure):
-            _fields_ = [("dwSize", COORD), ("dwCursorPosition", COORD),
-                        ("wAttributes", ctypes.c_ushort), ("srWindow", SMALL_RECT),
-                        ("dwMaximumWindowSize", COORD)]
-
-        info = CONSOLE_SCREEN_BUFFER_INFO()
-        if self._k32.GetConsoleScreenBufferInfo(self._hout, ctypes.byref(info)):
+        info = _buffer_info(self._k32, self._hout)
+        if info is not None:
             w = info.srWindow.Right - info.srWindow.Left + 1
             h = info.srWindow.Bottom - info.srWindow.Top + 1
             return max(1, w), max(1, h)
@@ -259,8 +350,6 @@ class Win32Terminal:
 
     def read(self, timeout: float | None) -> list[Event]:
         """Wait up to ``timeout`` seconds for console input and return the decoded events."""
-        import ctypes
-
         ms = 0xFFFFFFFF if timeout is None else max(0, int(timeout * 1000))
         handles = (ctypes.c_void_p * 2)(self._hin, self._wake_event)
         WAIT_TIMEOUT = 0x102
@@ -270,11 +359,7 @@ class Win32Terminal:
         return self._read_pending()
 
     def _read_pending(self) -> list[Event]:
-        import ctypes
         from ctypes import wintypes
-
-        class COORD(ctypes.Structure):
-            _fields_ = [("X", ctypes.c_short), ("Y", ctypes.c_short)]
 
         class KEY_EVENT_RECORD(ctypes.Structure):
             _fields_ = [("bKeyDown", wintypes.BOOL), ("wRepeatCount", ctypes.c_ushort),
@@ -284,11 +369,11 @@ class Win32Terminal:
                         ("dwControlKeyState", wintypes.DWORD)]
 
         class MOUSE_EVENT_RECORD(ctypes.Structure):
-            _fields_ = [("dwMousePosition", COORD), ("dwButtonState", wintypes.DWORD),
+            _fields_ = [("dwMousePosition", _COORD), ("dwButtonState", wintypes.DWORD),
                         ("dwControlKeyState", wintypes.DWORD), ("dwEventFlags", wintypes.DWORD)]
 
         class WINDOW_BUFFER_SIZE_RECORD(ctypes.Structure):
-            _fields_ = [("dwSize", COORD)]
+            _fields_ = [("dwSize", _COORD)]
 
         class _EVENT_UNION(ctypes.Union):
             _fields_ = [("KeyEvent", KEY_EVENT_RECORD), ("MouseEvent", MOUSE_EVENT_RECORD),
@@ -330,12 +415,9 @@ class Win32Terminal:
 
     def write(self, text: str) -> None:
         """Write the VT string to the console, counting UTF-16 units."""
-        import ctypes
-        from ctypes import wintypes
-
         # WriteConsoleW counts UTF-16 code units, not Python code points; pass
         # the unit count or non-BMP glyphs truncate the write (see utf16_units).
-        written = wintypes.DWORD()
+        written = ctypes.c_ulong()
         write_console_w(self._k32, self._hout, text, ctypes.byref(written))
 
     def wake(self) -> None:

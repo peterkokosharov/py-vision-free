@@ -132,6 +132,17 @@ class HelloApp(Application):
     def greet(self) -> None:
         message_box(self, "Hello, World!", "Greeting", OK_CANCEL)
 
+    def show_sysinfo(self) -> None:
+        """The System info dialog of tvdemo; an error box if its files are missing."""
+        try:
+            view = _load_sysinfo_view()
+        except (OSError, ImportError, SyntaxError) as exc:
+            reason = getattr(exc, "strerror", None) or exc
+            message_box(self, f"Cannot load the demo module sysinfo_view.py:\n{reason}",
+                        "System info")
+            return
+        view.show_sysinfo(self)
+
     def handle_own_command(self, ev: Event) -> None:
         if ev.command == CM_GREETING:
             ev.clear()
@@ -144,7 +155,7 @@ class HelloApp(Application):
             self.run_shell(name="hello")
         elif ev.command == CM_SYSINFO:
             ev.clear()
-            _load_sysinfo_view().show_sysinfo(self)
+            self.show_sysinfo()
         else:
             super().handle_own_command(ev)
 

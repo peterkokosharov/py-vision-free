@@ -133,6 +133,36 @@ the shell ends, the terminal is taken back and the whole screen is repainted.
 `shell_menu_label()` gives the menu text to match: `DOS Shell` on Windows, `Shell (bash)`,
 `Shell (zsh)` or `Shell (sh)` elsewhere.
 
+While the shell runs, `Ctrl-C`, `Ctrl-Break` and `Ctrl-\` go to the shell and its programs (a
+hung `ping` can be stopped) and never end the program. Console modes, code pages, colours
+and tty settings are read once, when the program first starts, and put back each time the
+shell starts and when the program ends, whatever the shell changed. On Windows the UI is
+drawn in a console screen buffer of its own; the shell, and the console after the program
+ends, get the original buffer back. On POSIX the program takes the terminal back even when
+the shell died without giving it back (`kill -9 $$`), and it repaints after `kill -STOP`
+and `fg`.
+
+**What the shell does not protect against.**
+
+- *Programs left running in the background* (`start /b ...`, `cmd &`) keep writing to the
+  console after the shell ends. On Windows their text lands in the original buffer, not
+  over the UI, and shows after the program ends. On POSIX it lands over the UI until the
+  next repaint; `stty tostop` in the shell stops such writers instead.
+- *A hard kill of the program* (`taskkill /f`, `kill -9`, closing it from the task manager)
+  skips every clean-up. On Windows the console drops the program's own screen buffer and
+  shows the original one with its cursor, but the input mode, the code page (65001) and,
+  in Windows Terminal, mouse reporting stay as the program set them. On POSIX the
+  terminal stays in raw mode, on the alternate screen, with the cursor hidden and mouse
+  reports on. Recovery: close the window, or type `reset` (POSIX), or
+  `chcp <old code page>` and `cls` (Windows).
+- *An orphan `cmd.exe`*: when the program is killed while the DOS Shell runs, that `cmd`
+  keeps reading the console. Type `exit` in it once more.
+- *`doskey exit=...`*: a macro named `exit` in the shell makes `exit` do something else. Type
+  the command with a leading space (` exit`), which skips macros, or clear it with
+  `doskey exit=`.
+
+A supervisor that restores all of this after a hard kill is not part of py-vision-free.
+
 ## Terminals
 
 | Where | What works |

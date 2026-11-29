@@ -182,7 +182,8 @@ section.module { break-before: page; }
 <h3 id="py_vision_free.app-program.run_shell">Program.run_shell</h3>
 <pre><code>Program.run_shell(command: list[str] | None = None, *, name: str = &#x27;the program&#x27;) -&gt; int</code></pre>
 <p>Suspend the UI and run <code>command</code> (default: <code>default_shell()</code>) in this console.</p>
-<p>The terminal goes back to normal mode (main screen, cooked input, cursor on), the screen is cleared and <code>shell_banner(name)</code> is printed; the child process inherits the console and is waited for. Ctrl-C meant for the child does not stop this program. Then the terminal is started again, the screen size read anew and every cell repainted. Returns the child&#x27;s exit code, or -1 when it could not be started (the reason is logged).</p>
+<p>The terminal goes back to normal mode (main screen, cooked input, cursor on), the screen is cleared and <code>shell_banner(name)</code> is printed; the child process inherits the console and is waited for. Ctrl-C, Ctrl-Break and Ctrl-\ meant for the child do not stop this program, while the child and its programs keep the default reaction to them. Then the terminal is started again, the screen size read anew and every cell repainted. Returns the child&#x27;s exit code, or -1 when it could not be started (the reason is logged).</p>
+<p>Not protected against (see the user guide): programs the shell leaves running in the background, a hard kill of this program, and on Windows a <code>cmd</code> left reading the console after such a kill.</p>
 <h3 id="py_vision_free.app-program.popup_menu">Program.popup_menu</h3>
 <pre><code>Program.popup_menu(at, items) -&gt; int | None</code></pre>
 <p>Show a menu box at <code>at</code> (a <code>Point</code> or <code>(x, y)</code>, moved to fit the screen) and run it until the user chooses or cancels. Returns the chosen command, or None (Esc, a click outside, or nothing left to read in a headless run). Submenus work; disabled commands never act. It works over a running modal view too: while it is open it takes all keys and clicks first.</p>
@@ -209,8 +210,8 @@ section.module { break-before: page; }
 <h2 id="py_vision_free.app-install_terminal_guards">install_terminal_guards</h2>
 <pre><code>install_terminal_guards(terminal, *, atexit_mod=None, signal_mod=None, os_mod=None) -&gt; _TerminalGuards</code></pre>
 <p>Guarantee the terminal is restored on <code>atexit</code> and on fatal signals.</p>
-<p>A killed or crashing process must not leave the tty in raw/alt-screen mode with the cursor hidden. We register an <code>atexit</code> handler plus a handler for <code>SIGTERM</code> (and <code>SIGHUP</code> where it exists; neither is guaranteed on Windows) that restores cooked mode, the main screen and the cursor by calling <code>terminal.stop()</code> -- which is idempotent.</p>
-<p>After restoring, the signal is passed on: if the previous disposition was a Python callable it is called (chaining), otherwise the default disposition is put back and the signal re-raised so the exit status is still correct. A signal that is ignored (<code>SIG_IGN</code>, e.g. under <code>nohup</code>) or handled from C (<code>getsignal</code> returns <code>None</code>) is left alone. A restore that fails because the tty is already gone is swallowed so it can neither mask the signal nor crash <code>atexit</code>.</p>
+<p>A killed or crashing process must not leave the tty in raw/alt-screen mode with the cursor hidden. We register an <code>atexit</code> handler plus a handler for <code>SIGTERM</code>, <code>SIGHUP</code> and <code>SIGBREAK</code> (Ctrl-Break on Windows), each where it exists, that restores cooked mode, the main screen and the cursor by calling <code>terminal.stop()</code> -- which is idempotent.</p>
+<p>After restoring, the signal is passed on: if the previous disposition was a Python callable it is called (chaining), otherwise the default disposition is put back and the signal re-raised so the exit status is still correct. <code>SIGBREAK</code> cannot be re-raised to this process alone (Windows would send it to every process in the console), so it ends the process with the exit status of an unhandled Ctrl-Break instead. A signal that is ignored (<code>SIG_IGN</code>, e.g. under <code>nohup</code>) or handled from C (<code>getsignal</code> returns <code>None</code>) is left alone. A restore that fails because the tty is already gone is swallowed so it can neither mask the signal nor crash <code>atexit</code>.</p>
 <p>The module dependencies are injectable so the registration is unit-testable without a real terminal or actually killing the process.</p>
 <h2 id="py_vision_free.app-constants">Constants</h2>
 <ul>
@@ -1072,7 +1073,7 @@ is_headless             True for the in-memory test terminal</code></pre>
 <section class="module" id="py_vision_free.platform.posix"><h1>py_vision_free.platform.posix</h1>
 <p>Source: <code>src/py_vision_free/platform/posix.py</code></p>
 <p>POSIX terminal backend (termios + select).</p>
-<p>Raw mode on <code>/dev/tty</code> (or stdin), the alternate screen, SGR mouse and bracketed paste; input bytes go through the shared <code>VTInputDecoder</code>. A <code>SIGWINCH</code> self-pipe turns resizes into events and <code>wake()</code> writes the same pipe so a worker thread can break a blocked <code>select</code>. A lone ESC is promoted to an <code>Esc</code> key only once a fixed deadline (50 ms after the last byte of the pending sequence) has passed; a wake or a short app timer only shortens one wait and never flushes a sequence early.</p>
+<p>Raw mode on <code>/dev/tty</code> (or stdin), the alternate screen, SGR mouse and bracketed paste; input bytes go through the shared <code>VTInputDecoder</code>. A <code>SIGWINCH</code> self-pipe turns resizes into events and <code>wake()</code> writes the same pipe so a worker thread can break a blocked <code>select</code>. A lone ESC is promoted to an <code>Esc</code> key only once a fixed deadline (50 ms after the last byte of the pending sequence) has passed; a wake or a short app timer only shortens one wait and never flushes a sequence early. <code>SIGCONT</code> (after <code>kill -STOP</code> and <code>fg</code>) uses the same pipe: raw mode and the alternate screen are set again and the screen is repainted. The tty attributes the program found are read once, at the first <code>start</code>, and put back at every <code>stop</code>.</p>
 <p>Parts follow ideas in magiblot/tvision&#x27;s <code>termio.cpp</code>/<code>sigwinch.cpp</code> (Copyright 2019-2025 magiblot, MIT); no code is translated.</p>
 <h2 id="py_vision_free.platform.posix-class-posixterminal">class PosixTerminal</h2>
 <pre><code>PosixTerminal()</code></pre>
@@ -1080,6 +1081,7 @@ is_headless             True for the in-memory test terminal</code></pre>
 <h3 id="py_vision_free.platform.posix-posixterminal.start">PosixTerminal.start</h3>
 <pre><code>PosixTerminal.start() -&gt; None</code></pre>
 <p>Enter raw mode, switch to the alternate screen, enable mouse and paste reports.</p>
+<p>The tty settings the program found are read only at the first start; after a shell escape the terminal is first taken back into our process group.</p>
 <h3 id="py_vision_free.platform.posix-posixterminal.stop">PosixTerminal.stop</h3>
 <pre><code>PosixTerminal.stop() -&gt; None</code></pre>
 <p>Restore the screen and the original tty settings. Safe to call more than once.</p>
@@ -1158,16 +1160,18 @@ is_headless             True for the in-memory test terminal</code></pre>
 <p>Source: <code>src/py_vision_free/platform/win32.py</code></p>
 <p>Windows console backend (ctypes), plus a pure key-record decoder.</p>
 <p>The decoder, <code>decode_key_record</code>, is a pure function of the fields of a <code>KEY_EVENT_RECORD</code> and therefore runs and is tested on every OS; only the reader that pulls real <code>INPUT_RECORD</code>s off the console needs Windows. VT output is enabled with <code>ENABLE_VIRTUAL_TERMINAL_PROCESSING</code>; if that cannot be turned on we refuse (a legacy console is an explicit non-goal).</p>
-<p>Parts of the console-mode handling follow ideas in magiblot/tvision&#x27;s <code>win32con.cpp</code> (Copyright 2019-2025 magiblot, MIT); no code is translated.</p>
+<p>The UI is drawn in a private console screen buffer, not in the buffer the program was started in: the shell escape, the end of the program and even a hard kill (when the console drops the buffer with its last handle) leave the text and the cursor of the user&#x27;s own buffer as they were, and background writers that inherited the startup buffer cannot scribble over the UI. The original console modes, code pages and text attribute are read once, at the first <code>start</code>, and put back at every <code>stop</code>.</p>
+<p>Parts of the console-mode handling follow ideas in magiblot/tvision&#x27;s <code>win32con.cpp</code> and <code>conctl.cpp</code> (Copyright 2019-2025 magiblot, MIT); no code is translated.</p>
 <h2 id="py_vision_free.platform.win32-class-win32terminal">class Win32Terminal</h2>
 <pre><code>Win32Terminal()</code></pre>
 <p>Real Windows console terminal. Only constructed on win32.</p>
 <h3 id="py_vision_free.platform.win32-win32terminal.start">Win32Terminal.start</h3>
 <pre><code>Win32Terminal.start() -&gt; None</code></pre>
-<p>Put the console into VT input and output mode and enter the alternate screen.</p>
+<p>Enter VT input and output mode in a private screen buffer (or the alternate screen).</p>
 <h3 id="py_vision_free.platform.win32-win32terminal.stop">Win32Terminal.stop</h3>
 <pre><code>Win32Terminal.stop() -&gt; None</code></pre>
-<p>Restore the screen and the original console modes and code pages.</p>
+<p>Back to the startup buffer with the original modes, code pages and colours.</p>
+<p>Safe to call more than once; the originals stay saved for the next <code>start</code>.</p>
 <h3 id="py_vision_free.platform.win32-win32terminal.size">Win32Terminal.size</h3>
 <pre><code>Win32Terminal.size() -&gt; tuple[int, int]</code></pre>
 <p>The visible console window size as <code>(width, height)</code> in cells.</p>

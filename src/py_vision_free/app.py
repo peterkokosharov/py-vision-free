@@ -111,6 +111,49 @@ def shell_banner(name: str, platform: str | None = None) -> str:
     return f"Type EXIT (or press Ctrl-D) to return to {name}."
 
 
+# Exit status of a Windows process ended by Ctrl-C / Ctrl-Break (STATUS_CONTROL_C_EXIT,
+# 0xC000013A, as the signed int that os._exit takes).
+_CTRL_BREAK_EXIT = 0xC000013A - (1 << 32)
+
+# Signals held off while the shell escape runs: Ctrl-C, Ctrl-Break (Windows) and
+# Ctrl-\ (POSIX). They are meant for the shell and its programs, not for us.
+_SHELL_SIGNALS = ("SIGINT", "SIGBREAK", "SIGQUIT")
+
+
+def _ignore_signal(signum, frame) -> None:
+    """A handler that does nothing. Unlike ``SIG_IGN`` it is not inherited: ``exec``
+    resets a caught signal to its default, so the shell's programs still get Ctrl-C."""
+
+
+def _hold_shell_signals(signal_mod=None) -> dict:
+    """Catch the :data:`_SHELL_SIGNALS` that exist with a do-nothing handler; return the
+    previous handlers for :func:`_release_shell_signals`. Off the main thread nothing is
+    changed."""
+    import signal as _signal
+
+    signal_mod = signal_mod or _signal
+    previous: dict = {}
+    for name in _SHELL_SIGNALS:
+        sig = getattr(signal_mod, name, None)
+        if sig is None:
+            continue
+        with contextlib.suppress(ValueError, OSError):  # only the main thread may
+            previous[sig] = signal_mod.signal(sig, _ignore_signal)
+    return previous
+
+
+def _release_shell_signals(previous: dict, signal_mod=None) -> None:
+    """Put back the handlers :func:`_hold_shell_signals` replaced."""
+    import signal as _signal
+
+    signal_mod = signal_mod or _signal
+    for sig, handler in previous.items():
+        if handler is None:
+            continue  # installed from C: cannot be put back from Python
+        with contextlib.suppress(ValueError, OSError, TypeError):
+            signal_mod.signal(sig, handler)
+
+
 class ExecDrained(RuntimeError):
     """A modal view was still open when a headless terminal ran out of input
     (raised by :meth:`Program.exec_view` only when ``strict_drain`` is set)."""
@@ -146,19 +189,65 @@ def _restore_errors() -> tuple[type[BaseException], ...]:
     return tuple(errors)
 
 
+def _guard_handler(restore, previous: dict, signal_mod, os_mod):
+    """The fatal-signal handler of :func:`install_terminal_guards`: restore, then pass
+    the signal on (the previous Python handler, else the default action)."""
+
+    def handler(signum, frame=None) -> None:
+        restore()
+        prev = previous.get(signum, signal_mod.SIG_DFL)
+        if callable(prev) and prev not in (signal_mod.SIG_DFL, signal_mod.SIG_IGN):
+            prev(signum, frame)  # the application's own handler decides
+            return
+        if signum == getattr(signal_mod, "SIGBREAK", None):
+            os_mod._exit(_CTRL_BREAK_EXIT)
+            return  # only reached with a test double for os
+        # Re-raise with the default action so we do not swallow the signal.
+        with contextlib.suppress(ValueError, OSError):
+            signal_mod.signal(signum, signal_mod.SIG_DFL)
+        os_mod.kill(os_mod.getpid(), signum)
+
+    return handler
+
+
+def _install_guard_handlers(signal_mod, handler, previous: dict) -> list:
+    """Install ``handler`` for the fatal signals that exist and are not ignored; record
+    the replaced handlers in ``previous``; return the signals now guarded."""
+    signals: list = []
+    for name in ("SIGTERM", "SIGHUP", "SIGBREAK"):
+        sig = getattr(signal_mod, name, None)
+        if sig is None:
+            continue  # e.g. SIGHUP does not exist on Windows, SIGBREAK only there
+        try:
+            current = signal_mod.getsignal(sig)
+        except (ValueError, OSError):
+            continue
+        if current is None or current == signal_mod.SIG_IGN:
+            continue  # handled from C, or deliberately ignored (nohup): keep it
+        try:
+            previous[sig] = signal_mod.signal(sig, handler)
+            signals.append(sig)
+        except (ValueError, OSError):
+            pass  # not in the main thread, or unsupported
+    return signals
+
+
 def install_terminal_guards(terminal, *, atexit_mod=None, signal_mod=None,
                             os_mod=None) -> _TerminalGuards:
     """Guarantee the terminal is restored on ``atexit`` and on fatal signals.
 
     A killed or crashing process must not leave the tty in raw/alt-screen mode
     with the cursor hidden. We register an ``atexit`` handler plus a handler for
-    ``SIGTERM`` (and ``SIGHUP`` where it exists; neither is guaranteed on
-    Windows) that restores cooked mode, the main screen and the cursor by
+    ``SIGTERM``, ``SIGHUP`` and ``SIGBREAK`` (Ctrl-Break on Windows), each where
+    it exists, that restores cooked mode, the main screen and the cursor by
     calling ``terminal.stop()`` -- which is idempotent.
 
     After restoring, the signal is passed on: if the previous disposition was a
     Python callable it is called (chaining), otherwise the default disposition
     is put back and the signal re-raised so the exit status is still correct.
+    ``SIGBREAK`` cannot be re-raised to this process alone (Windows would send
+    it to every process in the console), so it ends the process with the exit
+    status of an unhandled Ctrl-Break instead.
     A signal that is ignored (``SIG_IGN``, e.g. under ``nohup``) or handled
     from C (``getsignal`` returns ``None``) is left alone. A restore that fails
     because the tty is already gone is swallowed so it can neither mask the
@@ -185,34 +274,8 @@ def install_terminal_guards(terminal, *, atexit_mod=None, signal_mod=None,
     atexit_mod.register(restore)
 
     previous: dict = {}
-
-    def handler(signum, frame=None) -> None:
-        restore()
-        prev = previous.get(signum, signal_mod.SIG_DFL)
-        if callable(prev) and prev not in (signal_mod.SIG_DFL, signal_mod.SIG_IGN):
-            prev(signum, frame)  # the application's own handler decides
-            return
-        # Re-raise with the default action so we do not swallow the signal.
-        with contextlib.suppress(ValueError, OSError):
-            signal_mod.signal(signum, signal_mod.SIG_DFL)
-        os_mod.kill(os_mod.getpid(), signum)
-
-    signals: list = []
-    for name in ("SIGTERM", "SIGHUP"):
-        sig = getattr(signal_mod, name, None)
-        if sig is None:
-            continue  # e.g. SIGHUP does not exist on Windows
-        try:
-            current = signal_mod.getsignal(sig)
-        except (ValueError, OSError):
-            continue
-        if current is None or current == signal_mod.SIG_IGN:
-            continue  # handled from C, or deliberately ignored (nohup): keep it
-        try:
-            previous[sig] = signal_mod.signal(sig, handler)
-            signals.append(sig)
-        except (ValueError, OSError):
-            pass  # not in the main thread, or unsupported
+    handler = _guard_handler(restore, previous, signal_mod, os_mod)
+    signals = _install_guard_handlers(signal_mod, handler, previous)
 
     def uninstall() -> None:
         with contextlib.suppress(Exception):
@@ -1166,20 +1229,23 @@ class Program(Group):
 
         The terminal goes back to normal mode (main screen, cooked input, cursor on),
         the screen is cleared and ``shell_banner(name)`` is printed; the
-        child process inherits the console and is waited for. Ctrl-C meant for the
-        child does not stop this program. Then the terminal is started again, the
-        screen size read anew and every cell repainted. Returns the child's exit
-        code, or -1 when it could not be started (the reason is logged)."""
-        import signal
+        child process inherits the console and is waited for. Ctrl-C, Ctrl-Break and
+        Ctrl-\\ meant for the child do not stop this program, while the child and its
+        programs keep the default reaction to them. Then the terminal is started
+        again, the screen size read anew and every cell repainted. Returns the
+        child's exit code, or -1 when it could not be started (the reason is logged).
+
+        Not protected against (see the user guide): programs the shell leaves running
+        in the background, a hard kill of this program, and on Windows a ``cmd`` left
+        reading the console after such a kill."""
         import subprocess
 
         argv = list(command) if command else default_shell()
         self._mouse_capture = None
         self.terminal.stop()
-        old_int = None
+        held: dict = {}
         try:
-            with contextlib.suppress(ValueError, OSError):  # only the main thread may
-                old_int = signal.signal(signal.SIGINT, signal.SIG_IGN)
+            held = _hold_shell_signals()
             self.terminal.write(f"\x1b[2J\x1b[H\x1b[?25h{shell_banner(name)}\r\n")
             try:
                 code = subprocess.run(argv, check=False).returncode
@@ -1187,9 +1253,7 @@ class Program(Group):
                 _log.warning("cannot start the shell %r: %s", argv, exc)
                 code = -1
         finally:
-            if old_int is not None:
-                with contextlib.suppress(ValueError, OSError):
-                    signal.signal(signal.SIGINT, old_int)
+            _release_shell_signals(held)
             self.terminal.start()
             self.resize(*self.terminal.size())
             self.redraw()
