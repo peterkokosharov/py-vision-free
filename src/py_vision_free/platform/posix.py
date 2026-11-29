@@ -55,6 +55,25 @@ def resolve_pending_escape(decoder: VTInputDecoder,
     return decoder.flush()
 
 
+@contextlib.contextmanager
+def _sigttou_blocked():
+    """Block SIGTTOU in the calling thread (any thread may): a terminal call from a
+    background process group then goes through instead of stopping the process."""
+    if sys.platform == "win32":
+        yield
+        return
+    import signal
+
+    if not hasattr(signal, "pthread_sigmask"):  # a POSIX without it: nothing to block
+        yield
+        return
+    old = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTTOU})
+    try:
+        yield
+    finally:
+        signal.pthread_sigmask(signal.SIG_SETMASK, old)
+
+
 class PosixTerminal:
     """The terminal backend for Linux and macOS: raw tty mode through termios, VT output, SIGWINCH
     resize."""
@@ -148,22 +167,11 @@ class PosixTerminal:
         An interactive shell that put itself in the foreground and then died hard
         (``kill -9 $$``) cannot hand the terminal back; ``tcsetattr`` from a
         background group would stop us with SIGTTOU. ``tcsetpgrp`` with SIGTTOU
-        ignored around it takes the terminal back."""
+        blocked in this thread takes the terminal back."""
         if sys.platform == "win32" or self._in_foreground():
             return
-        import signal
-
-        try:
-            old = signal.signal(signal.SIGTTOU, signal.SIG_IGN)
-        except (ValueError, OSError):
-            old = None  # not in the main thread: try anyway
-        try:
-            with contextlib.suppress(OSError):
-                os.tcsetpgrp(self._fd, os.getpgrp())
-        finally:
-            if old is not None:
-                with contextlib.suppress(ValueError, OSError, TypeError):
-                    signal.signal(signal.SIGTTOU, old)
+        with _sigttou_blocked(), contextlib.suppress(OSError):
+            os.tcsetpgrp(self._fd, os.getpgrp())
 
     def _on_winch(self, *_a) -> None:
         with contextlib.suppress(OSError):
@@ -173,15 +181,18 @@ class PosixTerminal:
         with contextlib.suppress(OSError):
             os.write(self._wake_w, b"C")
 
-    def _resume(self) -> None:
+    def _resume(self) -> bool:
         """After SIGCONT (``kill -STOP`` then ``fg``): raw mode and the alternate screen
         again, since the parent shell had the terminal in the meantime. In the
-        background nothing is touched (``fg`` sends SIGCONT once more)."""
+        background nothing is touched (``fg`` sends SIGCONT once more). Returns True
+        when it resumed (the caller then repaints)."""
         if not self._started or not self._in_foreground():
-            return
-        with contextlib.suppress(OSError, getattr(self._termios, "error", OSError)):
+            return False
+        errors = (OSError, getattr(self._termios, "error", OSError))
+        with _sigttou_blocked(), contextlib.suppress(*errors):
             self._tty.setraw(self._fd)
         self.write(self._enter_sequence())
+        return True
 
     def stop(self) -> None:
         """Restore the screen and the original tty settings. Safe to call more than once."""
@@ -274,9 +285,8 @@ class PosixTerminal:
                 data = os.read(self._wake_r, 4096)
             except OSError:
                 data = b""
-            if b"C" in data:
-                self._resume()
-            resized = b"W" in data or b"C" in data  # a resize event repaints everything
+            resumed = b"C" in data and self._resume()
+            resized = b"W" in data or resumed  # a resize event repaints everything
         if self._fd in rlist:
             try:
                 data = os.read(self._fd, 4096)

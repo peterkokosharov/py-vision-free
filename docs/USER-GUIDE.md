@@ -126,7 +126,7 @@ thread talks to the UI in three ways:
 Timers run on the UI thread too: `program.every(seconds, fn)` and `cancel_every(handle)`.
 
 **Shell escape.** `program.run_shell()` is Turbo Vision's "DOS Shell": it puts the terminal
-back to normal, clears it, prints `Type EXIT to return to ...` and runs the user's shell
+back to normal, prints `Type EXIT to return to ...` (plain text) and runs the user's shell
 (`cmd.exe` via `%COMSPEC%` on Windows, `zsh` on macOS, `bash` on Linux, `sh` on the BSDs;
 `PY_VISION_SHELL` overrides it, or pass a command) in the same console. When
 the shell ends, the terminal is taken back and the whole screen is repainted.
@@ -137,10 +137,16 @@ While the shell runs, `Ctrl-C`, `Ctrl-Break` and `Ctrl-\` go to the shell and it
 hung `ping` can be stopped) and never end the program. Console modes, code pages, colours
 and tty settings are read once, when the program first starts, and put back each time the
 shell starts and when the program ends, whatever the shell changed. On Windows the UI is
-drawn in a console screen buffer of its own; the shell, and the console after the program
-ends, get the original buffer back. On POSIX the program takes the terminal back even when
+drawn in a console screen buffer of its own; for the shell, and after the program ends,
+the original buffer is shown again. On POSIX the program takes the terminal back even when
 the shell died without giving it back (`kill -9 $$`), and it repaints after `kill -STOP`
 and `fg`.
+
+Signal handlers can only be changed in Python's main thread. When `run_shell` is called
+from another thread, `Ctrl-C` and `Ctrl-Break` reach the program as they would without the
+shell (they may end it); taking the terminal back on POSIX still works, because SIGTTOU is
+blocked per thread. On Windows a `Ctrl-Break` while the UI runs ends the program after the
+console is restored, within about a quarter of a second.
 
 **What the shell does not protect against.**
 
@@ -150,7 +156,7 @@ and `fg`.
   next repaint; `stty tostop` in the shell stops such writers instead.
 - *A hard kill of the program* (`taskkill /f`, `kill -9`, closing it from the task manager)
   skips every clean-up. On Windows the console drops the program's own screen buffer and
-  shows the original one with its cursor, but the input mode, the code page (65001) and,
+  the original buffer is shown again, but the input mode, the code page (65001) and,
   in Windows Terminal, mouse reporting stay as the program set them. On POSIX the
   terminal stays in raw mode, on the alternate screen, with the cursor hidden and mouse
   reports on. Recovery: close the window, or type `reset` (POSIX), or

@@ -137,8 +137,12 @@ def _hold_shell_signals(signal_mod=None) -> dict:
         sig = getattr(signal_mod, name, None)
         if sig is None:
             continue
-        with contextlib.suppress(ValueError, OSError):  # only the main thread may
+        try:
+            if signal_mod.getsignal(sig) is None:
+                continue  # installed from C: could not be put back afterwards
             previous[sig] = signal_mod.signal(sig, _ignore_signal)
+        except (ValueError, OSError):
+            pass  # only the main thread may
     return previous
 
 
@@ -1220,6 +1224,9 @@ class Program(Group):
         finally:
             self._release_asks()
             self.terminal.stop()
+            close = getattr(self.terminal, "close", None)
+            if close is not None:
+                close()  # frees what the backend holds (Windows: the private buffer)
             guards.uninstall()
 
     # -- shell escape -------------------------------------------------------
@@ -1227,8 +1234,8 @@ class Program(Group):
     def run_shell(self, command: list[str] | None = None, *, name: str = "the program") -> int:
         """Suspend the UI and run ``command`` (default: ``default_shell()``) in this console.
 
-        The terminal goes back to normal mode (main screen, cooked input, cursor on),
-        the screen is cleared and ``shell_banner(name)`` is printed; the
+        The terminal goes back to normal mode (main screen, cooked input, cursor on)
+        and ``shell_banner(name)`` is printed as plain text; the
         child process inherits the console and is waited for. Ctrl-C, Ctrl-Break and
         Ctrl-\\ meant for the child do not stop this program, while the child and its
         programs keep the default reaction to them. Then the terminal is started
@@ -1237,7 +1244,10 @@ class Program(Group):
 
         Not protected against (see the user guide): programs the shell leaves running
         in the background, a hard kill of this program, and on Windows a ``cmd`` left
-        reading the console after such a kill."""
+        reading the console after such a kill. Called off the main thread, the signal
+        handlers cannot be changed (Python allows that only in the main thread): Ctrl-C
+        and Ctrl-Break then reach this program as they would without the shell, and on
+        POSIX the terminal is still taken back (SIGTTOU is blocked per thread)."""
         import subprocess
 
         argv = list(command) if command else default_shell()
@@ -1246,7 +1256,8 @@ class Program(Group):
         held: dict = {}
         try:
             held = _hold_shell_signals()
-            self.terminal.write(f"\x1b[2J\x1b[H\x1b[?25h{shell_banner(name)}\r\n")
+            # Plain text: the original console mode may not interpret escape sequences.
+            self.terminal.write(f"{shell_banner(name)}\r\n")
             try:
                 code = subprocess.run(argv, check=False).returncode
             except OSError as exc:

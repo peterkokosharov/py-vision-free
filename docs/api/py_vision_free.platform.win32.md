@@ -12,9 +12,9 @@ be turned on we refuse (a legacy console is an explicit non-goal).
 
 The UI is drawn in a private console screen buffer, not in the buffer the
 program was started in: the shell escape, the end of the program and even a
-hard kill (when the console drops the buffer with its last handle) leave the
-text and the cursor of the user's own buffer as they were, and background
-writers that inherited the startup buffer cannot scribble over the UI. The original console modes, code pages and
+hard kill (when the console drops the buffer with its last handle) show the
+user's original buffer again, and background writers that inherited the startup
+buffer cannot scribble over the UI. The original console modes, code pages and
 text attribute are read once, at the first ``start``, and put back at every
 ``stop``.
 
@@ -47,6 +47,14 @@ Win32Terminal.stop() -> None
 Back to the startup buffer with the original modes, code pages and colours.
 
 Safe to call more than once; the originals stay saved for the next ``start``.
+
+### Win32Terminal.close
+
+```
+Win32Terminal.close() -> None
+```
+
+Stop, then free the private screen buffer (a later ``start`` makes a new one).
 
 ### Win32Terminal.size
 

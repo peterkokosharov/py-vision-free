@@ -182,8 +182,8 @@ section.module { break-before: page; }
 <h3 id="py_vision_free.app-program.run_shell">Program.run_shell</h3>
 <pre><code>Program.run_shell(command: list[str] | None = None, *, name: str = &#x27;the program&#x27;) -&gt; int</code></pre>
 <p>Suspend the UI and run <code>command</code> (default: <code>default_shell()</code>) in this console.</p>
-<p>The terminal goes back to normal mode (main screen, cooked input, cursor on), the screen is cleared and <code>shell_banner(name)</code> is printed; the child process inherits the console and is waited for. Ctrl-C, Ctrl-Break and Ctrl-\ meant for the child do not stop this program, while the child and its programs keep the default reaction to them. Then the terminal is started again, the screen size read anew and every cell repainted. Returns the child&#x27;s exit code, or -1 when it could not be started (the reason is logged).</p>
-<p>Not protected against (see the user guide): programs the shell leaves running in the background, a hard kill of this program, and on Windows a <code>cmd</code> left reading the console after such a kill.</p>
+<p>The terminal goes back to normal mode (main screen, cooked input, cursor on) and <code>shell_banner(name)</code> is printed as plain text; the child process inherits the console and is waited for. Ctrl-C, Ctrl-Break and Ctrl-\ meant for the child do not stop this program, while the child and its programs keep the default reaction to them. Then the terminal is started again, the screen size read anew and every cell repainted. Returns the child&#x27;s exit code, or -1 when it could not be started (the reason is logged).</p>
+<p>Not protected against (see the user guide): programs the shell leaves running in the background, a hard kill of this program, and on Windows a <code>cmd</code> left reading the console after such a kill. Called off the main thread, the signal handlers cannot be changed (Python allows that only in the main thread): Ctrl-C and Ctrl-Break then reach this program as they would without the shell, and on POSIX the terminal is still taken back (SIGTTOU is blocked per thread).</p>
 <h3 id="py_vision_free.app-program.popup_menu">Program.popup_menu</h3>
 <pre><code>Program.popup_menu(at, items) -&gt; int | None</code></pre>
 <p>Show a menu box at <code>at</code> (a <code>Point</code> or <code>(x, y)</code>, moved to fit the screen) and run it until the user chooses or cancels. Returns the chosen command, or None (Esc, a click outside, or nothing left to read in a headless run). Submenus work; disabled commands never act. It works over a running modal view too: while it is open it takes all keys and clicks first.</p>
@@ -1160,7 +1160,7 @@ is_headless             True for the in-memory test terminal</code></pre>
 <p>Source: <code>src/py_vision_free/platform/win32.py</code></p>
 <p>Windows console backend (ctypes), plus a pure key-record decoder.</p>
 <p>The decoder, <code>decode_key_record</code>, is a pure function of the fields of a <code>KEY_EVENT_RECORD</code> and therefore runs and is tested on every OS; only the reader that pulls real <code>INPUT_RECORD</code>s off the console needs Windows. VT output is enabled with <code>ENABLE_VIRTUAL_TERMINAL_PROCESSING</code>; if that cannot be turned on we refuse (a legacy console is an explicit non-goal).</p>
-<p>The UI is drawn in a private console screen buffer, not in the buffer the program was started in: the shell escape, the end of the program and even a hard kill (when the console drops the buffer with its last handle) leave the text and the cursor of the user&#x27;s own buffer as they were, and background writers that inherited the startup buffer cannot scribble over the UI. The original console modes, code pages and text attribute are read once, at the first <code>start</code>, and put back at every <code>stop</code>.</p>
+<p>The UI is drawn in a private console screen buffer, not in the buffer the program was started in: the shell escape, the end of the program and even a hard kill (when the console drops the buffer with its last handle) show the user&#x27;s original buffer again, and background writers that inherited the startup buffer cannot scribble over the UI. The original console modes, code pages and text attribute are read once, at the first <code>start</code>, and put back at every <code>stop</code>.</p>
 <p>Parts of the console-mode handling follow ideas in magiblot/tvision&#x27;s <code>win32con.cpp</code> and <code>conctl.cpp</code> (Copyright 2019-2025 magiblot, MIT); no code is translated.</p>
 <h2 id="py_vision_free.platform.win32-class-win32terminal">class Win32Terminal</h2>
 <pre><code>Win32Terminal()</code></pre>
@@ -1172,6 +1172,9 @@ is_headless             True for the in-memory test terminal</code></pre>
 <pre><code>Win32Terminal.stop() -&gt; None</code></pre>
 <p>Back to the startup buffer with the original modes, code pages and colours.</p>
 <p>Safe to call more than once; the originals stay saved for the next <code>start</code>.</p>
+<h3 id="py_vision_free.platform.win32-win32terminal.close">Win32Terminal.close</h3>
+<pre><code>Win32Terminal.close() -&gt; None</code></pre>
+<p>Stop, then free the private screen buffer (a later <code>start</code> makes a new one).</p>
 <h3 id="py_vision_free.platform.win32-win32terminal.size">Win32Terminal.size</h3>
 <pre><code>Win32Terminal.size() -&gt; tuple[int, int]</code></pre>
 <p>The visible console window size as <code>(width, height)</code> in cells.</p>

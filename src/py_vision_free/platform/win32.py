@@ -11,9 +11,9 @@ be turned on we refuse (a legacy console is an explicit non-goal).
 
 The UI is drawn in a private console screen buffer, not in the buffer the
 program was started in: the shell escape, the end of the program and even a
-hard kill (when the console drops the buffer with its last handle) leave the
-text and the cursor of the user's own buffer as they were, and background
-writers that inherited the startup buffer cannot scribble over the UI. The original console modes, code pages and
+hard kill (when the console drops the buffer with its last handle) show the
+user's original buffer again, and background writers that inherited the startup
+buffer cannot scribble over the UI. The original console modes, code pages and
 text attribute are read once, at the first ``start``, and put back at every
 ``stop``.
 
@@ -99,6 +99,35 @@ def _screen_buffer_factory() -> Callable[[], Any]:
         return None if not handle or handle == invalid else ctypes.c_void_p(handle)
 
     return make
+
+
+def _handle_functions() -> tuple[Callable[[int], Any], Callable[[], Any]]:
+    """``GetStdHandle`` and ``CreateEventW`` with pointer-sized results, wrapped as
+    ``c_void_p`` so later calls without prototypes pass them at full width."""
+    if sys.platform != "win32":
+        return (lambda which: None), (lambda: None)
+    k32 = ctypes.windll.kernel32
+    get_std = ctypes.WINFUNCTYPE(ctypes.c_void_p, ctypes.c_ulong)(("GetStdHandle", k32))
+    create_event = ctypes.WINFUNCTYPE(ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int,
+                                      ctypes.c_int, ctypes.c_wchar_p)(("CreateEventW", k32))
+
+    def std_handle(which: int) -> Any:
+        return ctypes.c_void_p(get_std(which & 0xFFFFFFFF))
+
+    def new_event() -> Any:
+        return ctypes.c_void_p(create_event(None, 0, 0, None))
+
+    return std_handle, new_event
+
+
+def _window_size(info: _CONSOLE_SCREEN_BUFFER_INFO) -> tuple[int, int]:
+    return (info.srWindow.Right - info.srWindow.Left + 1,
+            info.srWindow.Bottom - info.srWindow.Top + 1)
+
+
+# With no timer due, read() still returns after this long, so that Python signal
+# handlers (the Ctrl-Break guard) run promptly: Windows does not wake a blocked wait.
+_MAX_WAIT_MS = 250
 
 # Virtual key codes -> key names.
 _VK_NAMES = {
@@ -248,11 +277,12 @@ class Win32Terminal:
         if sys.platform != "win32":
             raise RuntimeError("Win32Terminal is only available on Windows")
         self._k32 = ctypes.windll.kernel32
-        self._hin = self._k32.GetStdHandle(-10)  # STD_INPUT_HANDLE
-        self._hstd = self._hout = self._k32.GetStdHandle(-11)  # STD_OUTPUT_HANDLE
+        std_handle, new_event = _handle_functions()
+        self._hin = std_handle(-10)  # STD_INPUT_HANDLE
+        self._hstd = self._hout = std_handle(-11)  # STD_OUTPUT_HANDLE
         self._old_in_cp = self._k32.GetConsoleCP()
         self._old_out_cp = self._k32.GetConsoleOutputCP()
-        self._wake_event = self._k32.CreateEventW(None, False, False, None)
+        self._wake_event = new_event()
         self._create_buffer = _screen_buffer_factory()
         self._decoder = None  # set if VT input is ever enabled
         self._started = False
@@ -280,19 +310,42 @@ class Win32Terminal:
         if self._old_attr is not None:
             k32.SetConsoleTextAttribute(self._hstd, self._old_attr)
 
-    def _fit_private_buffer(self) -> None:
+    def _fit_private_buffer(self, w: int, h: int) -> None:
+        """Make the private buffer and its window exactly ``w`` x ``h`` cells.
+
+        A window may never be larger than its buffer: shrink the window to the
+        smaller of now and target in each dimension, then size the buffer, then
+        set the window."""
+        k32 = self._k32
+        cur = _buffer_info(k32, self._hbuf)
+        if cur is not None:
+            cw, ch = _window_size(cur)
+            shrink = _SMALL_RECT(0, 0, min(cw, w) - 1, min(ch, h) - 1)
+            k32.SetConsoleWindowInfo(self._hbuf, True, ctypes.byref(shrink))
+        k32.SetConsoleScreenBufferSize(self._hbuf, _COORD(w, h))
+        rect = _SMALL_RECT(0, 0, w - 1, h - 1)
+        k32.SetConsoleWindowInfo(self._hbuf, True, ctypes.byref(rect))
+
+    def _fit_to_startup_window(self) -> None:
         """Size the private buffer to the startup buffer's window (the shell may have resized it)."""
         info = _buffer_info(self._k32, self._hstd)
+        if info is not None:
+            self._fit_private_buffer(*_window_size(info))
+
+    def _refit_after_resize(self) -> None:
+        """After a window resize: buffer = window again (no scroll bars), at most the
+        console's largest possible window."""
+        if not self._on_private:
+            return
+        info = _buffer_info(self._k32, self._hbuf)
         if info is None:
             return
-        w = info.srWindow.Right - info.srWindow.Left + 1
-        h = info.srWindow.Bottom - info.srWindow.Top + 1
-        rect = _SMALL_RECT(0, 0, w - 1, h - 1)
-        # The window may not be larger than its buffer: shrink the window first
-        # (fails harmlessly when growing), then size the buffer, then the window.
-        self._k32.SetConsoleWindowInfo(self._hbuf, True, ctypes.byref(rect))
-        self._k32.SetConsoleScreenBufferSize(self._hbuf, _COORD(w, h))
-        self._k32.SetConsoleWindowInfo(self._hbuf, True, ctypes.byref(rect))
+        w, h = _window_size(info)
+        max_w, max_h = info.dwMaximumWindowSize.X, info.dwMaximumWindowSize.Y
+        if max_w > 0 and max_h > 0:
+            w, h = min(w, max_w), min(h, max_h)
+        if (w, h) != (info.dwSize.X, info.dwSize.Y):
+            self._fit_private_buffer(w, h)
 
     def _activate_private_buffer(self) -> None:
         """Make the private buffer the active one; without one, draw in the startup buffer."""
@@ -300,7 +353,7 @@ class Win32Terminal:
             self._hbuf = self._create_buffer()
         if self._hbuf is None:
             return
-        self._fit_private_buffer()
+        self._fit_to_startup_window()
         if not self._k32.SetConsoleActiveScreenBuffer(self._hbuf):
             self._k32.CloseHandle(self._hbuf)
             self._hbuf = None
@@ -339,6 +392,13 @@ class Win32Terminal:
             self._restore_originals()
         self._started = self._dirty = False
 
+    def close(self) -> None:
+        """Stop, then free the private screen buffer (a later ``start`` makes a new one)."""
+        self.stop()
+        if self._hbuf is not None:
+            self._k32.CloseHandle(self._hbuf)
+            self._hbuf = None
+
     def size(self) -> tuple[int, int]:
         """The visible console window size as ``(width, height)`` in cells."""
         info = _buffer_info(self._k32, self._hout)
@@ -350,7 +410,7 @@ class Win32Terminal:
 
     def read(self, timeout: float | None) -> list[Event]:
         """Wait up to ``timeout`` seconds for console input and return the decoded events."""
-        ms = 0xFFFFFFFF if timeout is None else max(0, int(timeout * 1000))
+        ms = _MAX_WAIT_MS if timeout is None else max(0, int(timeout * 1000))
         handles = (ctypes.c_void_p * 2)(self._hin, self._wake_event)
         WAIT_TIMEOUT = 0x102
         rc = self._k32.WaitForMultipleObjects(2, handles, False, ms)
@@ -409,6 +469,7 @@ class Win32Terminal:
                 if ev is not None:
                     events.append(ev)
             elif rec.EventType == 0x0004:  # WINDOW_BUFFER_SIZE_EVENT
+                self._refit_after_resize()
                 w, h = self.size()
                 events.append(resize_event(w, h))
         return events

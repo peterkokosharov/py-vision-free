@@ -424,8 +424,8 @@ Program.run_shell(command: list[str] | None = None, *, name: str = 'the program'
 
 Suspend the UI and run ``command`` (default: ``default_shell()``) in this console.
 
-The terminal goes back to normal mode (main screen, cooked input, cursor on),
-the screen is cleared and ``shell_banner(name)`` is printed; the
+The terminal goes back to normal mode (main screen, cooked input, cursor on)
+and ``shell_banner(name)`` is printed as plain text; the
 child process inherits the console and is waited for. Ctrl-C, Ctrl-Break and
 Ctrl-\ meant for the child do not stop this program, while the child and its
 programs keep the default reaction to them. Then the terminal is started
@@ -434,7 +434,10 @@ child's exit code, or -1 when it could not be started (the reason is logged).
 
 Not protected against (see the user guide): programs the shell leaves running
 in the background, a hard kill of this program, and on Windows a ``cmd`` left
-reading the console after such a kill.
+reading the console after such a kill. Called off the main thread, the signal
+handlers cannot be changed (Python allows that only in the main thread): Ctrl-C
+and Ctrl-Break then reach this program as they would without the shell, and on
+POSIX the terminal is still taken back (SIGTTOU is blocked per thread).
 
 ### Program.popup_menu
 
