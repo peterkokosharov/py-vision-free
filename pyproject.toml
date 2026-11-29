@@ -1,0 +1,81 @@
+[build-system]
+requires = ["setuptools>=77.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "py-vision-free"
+version = "1.0.0"
+description = "A text-mode UI toolkit in the style of Turbo Vision, standard library only"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE", "NOTICE.md"]
+authors = [{ name = "Peter Kokosharov", email = "peter.kokosharov@gmail.com" }]
+requires-python = ">=3.12"
+# Runtime: Python standard library only. No third-party runtime dependencies.
+dependencies = []
+keywords = ["tui", "terminal", "console", "text-ui", "widgets", "turbo-vision"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Operating System :: MacOS",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Software Development :: User Interfaces",
+    "Topic :: Terminals",
+    "Typing :: Typed",
+]
+
+[project.urls]
+Homepage = "https://github.com/peterkokosharov/py-vision-free"
+Source = "https://github.com/peterkokosharov/py-vision-free"
+Changelog = "https://github.com/peterkokosharov/py-vision-free/blob/main/CHANGELOG.md"
+
+[project.optional-dependencies]
+# Development tooling only (lint, type check); never required at runtime.
+dev = [
+    "ruff==0.17.6",
+    "mypy==2.4.1",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["py_vision_free*"]
+
+[tool.setuptools.package-data]
+py_vision_free = ["py.typed"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W", "UP", "B", "C4", "SIM"]
+ignore = [
+    "E501",   # line length is a reading aid, not a gate
+    "SIM102", # a nested "if" often keeps a side-effecting call visible; merging hides it
+    "SIM114", # separate "elif" branches with the same body keep each condition readable
+    "SIM108", # long conditional expressions read worse than a plain if/else block
+]
+
+[tool.ruff.lint.isort]
+# examples and tools import the package like an installed one; sort it as first party.
+known-first-party = ["py_vision_free"]
+
+[tool.ruff.lint.flake8-bugbear]
+# Rect is a frozen dataclass, so it is safe as a default argument value.
+extend-immutable-calls = ["py_vision_free.geometry.Rect"]
+
+[tool.mypy]
+python_version = "3.12"
+files = ["src"]
+warn_unused_configs = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+no_implicit_optional = true
+check_untyped_defs = true

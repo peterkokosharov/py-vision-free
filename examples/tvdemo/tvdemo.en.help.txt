@@ -1,0 +1,146 @@
+; Help for the py_vision_free demo. Format: see the docstring of py_vision_free.help.
+; Check it with:  python -m py_vision_free.help check examples/tvdemo/tvdemo.en.help.txt
+; Context ids (the numbers after the names) are the HC_* constants in __init__.py.
+
+.topic Contents=1
+.title Contents
+.keywords help, start
+
+Welcome to the py_vision_free demo. Press F1 anywhere to get help on what you are
+doing. Choose a subject below with Tab and Enter, or click it.
+
+- {Keys and mouse:Keys}
+- {The system menu:SystemMenu}
+- {The File menu:FileMenu}
+- {The Edit and Search menus:EditMenu}
+- {The Windows menu:WindowsMenu}
+- {The Options menu:OptionsMenu}
+- {The gadgets:Calculator}
+- {Using this help window:HelpWindow}
+
+See also the {Index}.
+
+.topic Keys=2
+.title Keys and mouse
+.keywords keyboard, shortcuts, F10
+
+F10 opens the menu bar; Alt plus the highlighted letter opens one menu. F6
+selects the next window, Alt-F3 closes the front one, F5 zooms it and Ctrl-F5
+lets you move and resize it with the arrow keys. Alt-X leaves the demo.
+
+The mouse does the same: click a menu title, drag a window by its title bar,
+resize it by a bottom corner.
+
+Back to {Contents}.
+
+.topic SystemMenu=3
+.title The system menu
+.keywords about, gadgets
+
+The first menu (the three-bar sign) opens the demo gadgets: the {Puzzle},
+{Calendar}, {Ascii table:AsciiTable}, {Calculator} and the {Event viewer:EventViewer}.
+About... shows who made the demo.
+
+.topic FileMenu=4
+.title The File menu
+.keywords open, exit, directory
+
+- Open... shows a text file in a read-only window, see {Opening a file:OpenFile}.
+- Change Dir... asks for a folder; Open... then looks there first.
+- DOS Shell (on Linux and macOS: Shell) runs your command shell in this window;
+  type EXIT to come back (Ctrl-D works too on Linux and macOS).
+- Exit (Alt-X) leaves the demo.
+
+.topic OpenFile=5
+.title Opening a file
+.keywords file, viewer, F3
+
+F3 or File > Open... asks for a file name and opens it in a viewer window with
+scroll bars. Control characters in the file are shown as dots, and files that
+are not ordinary text files (devices, pipes) are refused with a message.
+
+Back to {The File menu:FileMenu}.
+
+.topic EditMenu=6
+.title The Edit and Search menus
+.keywords cut, copy, paste, find
+
+These items belong to the text editor. The demo has no editor window yet, so
+they are greyed out; they work in any program that adds one.
+
+.topic WindowsMenu=7
+.title The Windows menu
+.keywords tile, cascade, zoom, resize, next, close
+
+Resize/move (Ctrl-F5), Zoom (F5), Next (F6), Previous (Shift-F6), Close
+(Alt-F3), Tile and Cascade act on the windows on the desktop. They are greyed while the desktop is empty.
+
+.topic OptionsMenu=8
+.title The Options menu
+.keywords settings
+
+- Mouse... see {Mouse settings:MouseDialog}.
+- Colors..., Background... and Desktop are greyed: see {Colors:ColorsDialog}.
+
+.topic MouseDialog=9
+.title Mouse settings
+.keywords double click, buttons
+
+Swap the left and right buttons and set how fast two clicks must follow each
+other to count as a double click. OK keeps the settings, Cancel drops them.
+
+.topic ColorsDialog=10
+.title Colors
+.keywords theme, palette
+
+This demo has no colors dialog. The program theme is chosen when the
+program starts; see the palette example for the theme roles.
+
+.topic Calculator=11
+.title The calculator
+.keywords arithmetic, decimal
+
+A four-function calculator that works in exact decimal numbers, so that 0.1 plus
+0.2 is 0.3. Type digits and operators on the keyboard or click the keys; C
+clears, N changes the sign, B erases the last digit.
+
+Other gadgets: {Calendar}, {Ascii table:AsciiTable}, {Puzzle}.
+
+.topic Calendar=12
+.title The calendar
+.keywords date, month
+
+Shows a month, Sunday first. The arrow keys move to the next and previous month
+and year.
+
+.topic AsciiTable=13
+.title The ascii table
+.keywords characters, codes
+
+All 256 character codes in a grid. Select one with the arrow keys or the mouse;
+its number is shown below the grid.
+
+.topic Puzzle=14
+.title The puzzle
+.keywords game, tiles
+
+Slide the numbered tiles into the gap until they stand in order. The board is
+always solvable.
+
+.topic EventViewer=15
+.title The event viewer
+.keywords events, log, debug
+
+Logs every event the program receives, one line each (Alt-0 opens it). Useful
+when you want to see which key or mouse event a terminal really sends.
+
+.topic HelpWindow=16
+.title Using this help window
+.keywords back, history, index
+
+- Tab and Shift+Tab select the next and previous reference; Enter follows it.
+- Alt+F1, Backspace or Alt+Left go back to the previous topic.
+- Shift+F1 shows the {Index}.
+- The arrow keys, PgUp, PgDn, Home and End scroll; Esc closes the window.
+
+Back to {Contents}.

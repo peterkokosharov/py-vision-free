@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: MIT
+# On every push and pull request: build the sdist and wheel, check them with twine, and
+# import the installed wheel in a clean virtual environment on Windows, Linux and macOS.
+# Only official actions, each pinned to a full commit SHA (the tag name is in the comment).
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: build + import (${{ matrix.os }} / Python ${{ matrix.python-version }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python-version: ["3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Build sdist + wheel
+        run: |
+          python -m pip install --upgrade build twine
+          python -m build --outdir dist
+
+      - name: twine check
+        shell: bash
+        run: python -m twine check --strict dist/*
+
+      - name: Import the wheel in a clean venv
+        shell: bash
+        run: |
+          python -m venv "$RUNNER_TEMP/smoke"
+          if [ -x "$RUNNER_TEMP/smoke/Scripts/python" ]; then py="$RUNNER_TEMP/smoke/Scripts/python"; else py="$RUNNER_TEMP/smoke/bin/python"; fi
+          "$py" -m pip install --no-index dist/*.whl
+          cd "$RUNNER_TEMP" && "$py" -I -c "import py_vision_free, py_vision_free.widgets, py_vision_free.editors, py_vision_free.help, py_vision_free.platform, py_vision_free.platform.headless; print(py_vision_free.__version__)"

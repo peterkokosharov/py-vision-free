@@ -1,0 +1,5 @@
+# Development tooling only (lint, type check); never needed at runtime. Pinned for repeatable gates.
+#   python -m venv .venv-dev && .venv-dev/Scripts/pip install -r requirements-dev.txt   (POSIX: bin/pip)
+# Same pins as the "dev" extra in pyproject.toml.
+ruff==0.17.6
+mypy==2.4.1

@@ -1,0 +1,28 @@
+--- a/source/platform/ansiwrit.cpp
++++ b/source/platform/ansiwrit.cpp
+@@ -4,6 +4,7 @@
+ #include <internal/conctl.h>
+ #include <internal/getenv.h>
+ #include <stdlib.h>
++#include <stdint.h>
+ 
+ #define CSI "\x1B["
+ 
+@@ -81,9 +82,15 @@
+     size_t oldSize = size();
+     if (oldSize + extraCapacity > capacity)
+     {
+-        capacity = max<size_t>(max<size_t>(4096, 2*capacity), capacity + extraCapacity);
+-        if (!(head = (char *) realloc(head, capacity)))
++        // Keep 'head' valid until realloc succeeds, and refuse to wrap around.
++        if (extraCapacity > SIZE_MAX / 2 - capacity)
+             abort();
++        size_t newCapacity = max<size_t>(max<size_t>(4096, 2*capacity), capacity + extraCapacity);
++        char *newHead = (char *) realloc(head, newCapacity);
++        if (!newHead)
++            abort();
++        head = newHead;
++        capacity = newCapacity;
+         tail = head + oldSize;
+     }
+ }

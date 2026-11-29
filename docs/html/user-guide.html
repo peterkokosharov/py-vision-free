@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>py_vision_free user guide</title>
+<style>
+body { font: 15px/1.5 system-ui, "Segoe UI", sans-serif; color: #1d1d1f; background: #fff;
+       max-width: 52rem; margin: 2rem auto; padding: 0 16px; }
+h1 { font-size: 1.9rem; border-bottom: 2px solid #ccc; padding-bottom: .3rem; }
+h2 { font-size: 1.35rem; margin-top: 2rem; border-bottom: 1px solid #e3e3e3; }
+h3 { font-size: 1.1rem; margin-top: 1.4rem; }
+code { font: .9em Consolas, "DejaVu Sans Mono", monospace; background: #f2f2f4;
+       padding: 0 .2em; border-radius: 3px; }
+pre { background: #f6f6f8; border: 1px solid #e3e3e3; padding: .6rem .8rem; overflow-x: auto;
+      border-radius: 4px; line-height: 1.35; }
+pre code { background: none; padding: 0; }
+table { border-collapse: collapse; margin: .8rem 0; }
+th, td { border: 1px solid #d0d0d4; padding: .25rem .6rem; text-align: left; vertical-align: top; }
+th { background: #f2f2f4; }
+a { color: #0b57d0; }
+nav.toc { columns: 2; font-size: .92em; }
+nav.toc ul { margin: 0; }
+section.module { break-before: page; }
+@media print { body { max-width: none; margin: 0; font-size: 11pt; } a { color: inherit; }
+               pre { white-space: pre-wrap; } }
+@media (prefers-color-scheme: dark) {
+  body { background: #1b1b1d; color: #e6e6e6; }
+  code, th { background: #2a2a2e; } pre { background: #232326; border-color: #3a3a3e; }
+  th, td { border-color: #3a3a3e; } a { color: #8ab4f8; } h1, h2 { border-color: #3a3a3e; } }
+</style>
+</head>
+<body>
+<h1 id="py_vision_free-user-guide">py_vision_free user guide</h1>
+<p>py_vision_free is a small text-UI toolkit for Python in the spirit of Turbo Vision: a desktop with overlapping windows, dialogs, menus, a status line, mouse and keyboard, all drawn with text in a terminal. It uses the Python standard library only (Python 3.12 or newer) and runs on Windows, Linux and macOS, which are tested in CI. FreeBSD consoles have a terminal profile, but FreeBSD is not tested in CI.</p>
+<p>This guide takes about 15 minutes. The full list of classes and functions is the <a href="api-reference.html">API reference</a>, generated from the docstrings.</p>
+<h2 id="install">Install</h2>
+<p><code>pip install py-vision-free</code> (Python 3.12 or newer; no other packages are needed). Or copy the folder <code>src/py_vision_free</code> next to your program (or put <code>src</code> on <code>sys.path</code>): the package uses the standard library only.</p>
+<h2 id="a-first-program">A first program</h2>
+<pre><code>from py_vision_free import Application, Command, Rect, Window
+from py_vision_free.platform import open_terminal
+from py_vision_free.widgets import StaticText, StatusItem, StatusLine
+
+class Hello(Application):
+    def setup(self):
+        w, h = self.screen.width, self.screen.height
+        self.set_status_line(StatusLine(Rect(0, h - 1, w, h),
+                                        [StatusItem(&quot;~Alt-X~ Exit&quot;, &quot;Alt+X&quot;, Command.QUIT)]))
+        win = Window(Rect(10, 3, 50, 10), &quot;Hello&quot;)
+        win.insert(StaticText(Rect(2, 2, 36, 3), &quot;Hello, World!&quot;))
+        self.desktop.insert(win)
+
+Hello(open_terminal()).run()</code></pre>
+<p><code>Application</code> calls <code>setup</code> once; <code>run</code> takes over the terminal, runs the event loop until a <code>Command.QUIT</code> and gives the terminal back exactly as it was, also after an exception or a SIGTERM. The window can be moved with the mouse, zoomed (F5) and closed. <code>examples/hello.py</code> is the same program with a menu bar and a dialog.</p>
+<h2 id="core-concepts">Core concepts</h2>
+<p><strong>Views.</strong> Everything on the screen is a <code>View</code>: a rectangle that can draw itself and handle events. A <code>Group</code> is a view that owns other views (its children) in z-order. <code>Rect(x1, y1, x2, y2)</code> is half-open and relative to the owner: <code>Rect(0, 0, 10, 1)</code> is ten cells of the first row of whatever holds it. See <a href="../COORDINATES.md">COORDINATES.md</a>.</p>
+<p><strong>The program and the desktop.</strong> <code>Program</code> (and its convenience subclass <code>Application</code>) is the root group. It owns the optional menu bar (top row), the <code>Desktop</code> (the area between) and the optional status line (bottom row). Windows go on the desktop: <code>self.desktop.insert(win)</code>.</p>
+<p><strong>Windows and dialogs.</strong> A <code>Window</code> has a frame, a title, a close box and a zoom box, can be moved and resized, and holds child views. A <code>Dialog</code> is a window meant to run <em>modally</em>: <code>result = self.exec_view(dialog)</code> runs it until a button ends it and returns that button&#x27;s command (<code>Command.OK</code>, <code>Command.CANCEL</code>, ...). Ready-made dialogs: <code>message_box</code>, <code>input_box</code>, <code>ask_permission</code> and <code>build_permission_box</code> (<code>py_vision_free.widgets</code>).</p>
+<p><strong>Widgets</strong> live in <code>py_vision_free.widgets</code>: <code>Button</code>, <code>InputLine</code>, <code>Label</code>, <code>StaticText</code>, <code>CheckBoxes</code>, <code>RadioButtons</code>, <code>ListBox</code>, <code>ComboBox</code>, <code>Spinner</code>, <code>Memo</code>, <code>ScrollBar</code>, <code>TabDialog</code>, <code>DiffView</code>, <code>Terminal</code> and more. The text editor is in <code>py_vision_free.editors</code>, the help system (F1) in <code>py_vision_free.help</code>.</p>
+<p><strong>Events.</strong> Input arrives as <code>Event</code> objects: keys, mouse, paste, resize and commands. A key goes first to the menu bar and other pre-process views, then down the chain of focused views, then to the status line; a mouse event goes to the top-most view under the pointer. A view that handles an event calls <code>ev.clear()</code> so nobody else sees it. Which view gets which key: <a href="../KEYS.md">KEYS.md</a>.</p>
+<p><strong>Commands.</strong> A command is an integer that says <em>what</em> to do, not which key did it. Buttons, menu items and status items all send commands; the program reacts in <code>handle_own_command</code>. Your own commands start at <code>CMD_USER</code>:</p>
+<pre><code>CM_GREET = CMD_USER + 1
+
+class App(Application):
+    def handle_own_command(self, ev):
+        if ev.command == CM_GREET:
+            ev.clear()
+            message_box(self, &quot;Hello!&quot;)
+        else:
+            super().handle_own_command(ev)</code></pre>
+<p>Commands can be switched off (<code>disable_commands</code>); a disabled command greys out its menu items and buttons everywhere at once.</p>
+<p><strong>Menus and the status line.</strong> <code>MenuBar</code> takes a list of <code>SubMenu(&quot;~F~ile&quot;, [MenuItem(...), ...])</code>; the letter between tildes is the Alt-hotkey. <code>StatusLine</code> takes <code>StatusItem(text, key, command)</code> entries that work as key bindings even when nothing is focused, plus named segments for live text (a clock, a busy mark). <code>popup_menu</code> shows a context menu anywhere.</p>
+<p><strong>Themes.</strong> Views never own colours; they ask for a named role (<code>&quot;button&quot;</code>, <code>&quot;list.focused&quot;</code>) and the program&#x27;s <code>Theme</code> answers. Built in: <code>classic</code> (blue Turbo Vision) and <code>modern</code>; <code>examples/palette.py</code> shows the roles.</p>
+<h2 id="text-that-streams-chat-and-logs">Text that streams: chat and logs</h2>
+<ul>
+<li><code>TranscriptView</code> is a chat transcript: entries of a kind (<code>user</code>, <code>assistant</code>, <code>tool</code>, ...) with a header and a body, <code>append_text</code> while text streams in, collapsible tool entries, and a &quot;follow the tail&quot; mode that stops when the user scrolls up.</li>
+<li><code>MarkdownStream</code> renders markdown incrementally (headings, lists, code blocks, tables) into styled lines; <code>MarkdownRenderer</code> plugs it into a <code>TranscriptView</code>. <code>RichView</code> shows styled lines; <code>DiffView</code> shows a unified diff with colours.</li>
+<li><code>PromptMemo</code> is a multi-line prompt: Enter sends, Shift+Enter breaks the line, Up/Down walk the history.</li>
+<li><code>Terminal</code> (in <code>py_vision_free.widgets</code>) is a scrolling log you <code>write</code> to; it keeps the tail in view unless the user scrolled away.</li>
+<li><code>BusyIndicator</code> is a spinner with the elapsed time, in its own cells or as a status-line segment.</li>
+</ul>
+<h2 id="threads">Threads</h2>
+<p>Views belong to the UI thread: only the thread that runs the loop may touch them. A worker thread talks to the UI in three ways:</p>
+<ul>
+<li><code>program.post(fn)</code> queues <code>fn</code> to run on the UI thread (thread-safe).</li>
+<li><code>program.post_once(key, fn)</code> does the same but queues nothing while a post with the same key is still waiting. The streaming pattern: the worker appends tokens to a buffer and calls <code>post_once(&quot;flush&quot;, flush)</code>; the UI thread drains the buffer once per turn however many tokens arrived.</li>
+<li><code>program.ask_from_thread(build, timeout=..., cancel=...)</code> asks the user: <code>build</code> runs on the UI thread and returns a dialog, the worker blocks until it is answered, cancelled or timed out and gets the command back. Called on the UI thread it raises <code>RuntimeError</code>.</li>
+</ul>
+<p>Timers run on the UI thread too: <code>program.every(seconds, fn)</code> and <code>cancel_every(handle)</code>.</p>
+<p><strong>Shell escape.</strong> <code>program.run_shell()</code> is Turbo Vision&#x27;s &quot;DOS Shell&quot;: it puts the terminal back to normal, clears it, prints <code>Type EXIT to return to ...</code> and runs the user&#x27;s shell (<code>cmd.exe</code> via <code>%COMSPEC%</code> on Windows, <code>zsh</code> on macOS, <code>bash</code> on Linux, <code>sh</code> on the BSDs; <code>PY_VISION_SHELL</code> overrides it, or pass a command) in the same console. When the shell ends, the terminal is taken back and the whole screen is repainted. <code>shell_menu_label()</code> gives the menu text to match: <code>DOS Shell</code> on Windows, <code>Shell (bash)</code>, <code>Shell (zsh)</code> or <code>Shell (sh)</code> elsewhere.</p>
+<h2 id="terminals">Terminals</h2>
+<table>
+<tr><th>Where</th><th>What works</th></tr>
+<tr><td>Windows 10/11 console, Windows Terminal</td><td>full: colours, mouse, Unicode (VT mode; legacy consoles are refused)</td></tr>
+<tr><td>xterm, GNOME Terminal, Konsole, iTerm2, macOS Terminal, tmux</td><td>full: 256 / true colour, SGR mouse, bracketed paste</td></tr>
+<tr><td>Linux text console (<code>TERM=linux</code>)</td><td>16 colours, its own F-key codes, CP437-safe glyphs</td></tr>
+<tr><td>FreeBSD console (<code>cons25</code>, <code>vt</code>)</td><td>16 colours; no mouse on cons25 (its F1 clashes with the mouse prefix)</td></tr>
+<tr><td>Headless (<code>HeadlessTerminal</code>)</td><td>in memory, for tests and screen snapshots</td></tr>
+</table>
+<p>The profile is chosen from <code>TERM</code> and the locale; without a UTF-8 locale boxes and marks fall back to ASCII. Only the SGR mouse protocol is used.</p>
+<h2 id="testing-an-application">Testing an application</h2>
+<p><code>HeadlessTerminal(80, 25)</code> runs any program without a console. Feed it events (<code>feed_events(key_event(&quot;F10&quot;))</code>), call <code>app.pump()</code> until it returns False, then <code>app.redraw()</code> and read <code>app.screen.back.snapshot()</code> as rows of text. <code>py_vision_free.testing.FakeClock</code> makes timers and the permission-box input grace deterministic.</p>
+<h2 id="examples">Examples</h2>
+<p>Run them from the repository root with <code>python examples/&lt;name&gt;.py</code> (<code>python examples/tvdemo</code> for the demo folder). They follow the demos that come with Turbo Vision.</p>
+<table>
+<tr><th>Example</th><th>Shows</th></tr>
+<tr><td><code>hello.py</code></td><td>the classic shape: menu bar, status line, three numbered windows to tile, cascade and cycle (F4 adds one), a message box</td></tr>
+<tr><td><code>mmenu.py</code></td><td>a menu bar that swaps itself</td></tr>
+<tr><td><code>palette.py</code></td><td>theme roles and colours</td></tr>
+<tr><td><code>tvdemo/</code></td><td>menus, gadget windows (calculator, calendar, ASCII table, puzzle, event viewer), help on F1, the shell escape, a System info dialog (<code>tvdemo/sysinfo.py</code>: OS, CPU, memory, PATH and environment, secrets masked)</td></tr>
+</table>
+<h2 id="where-next">Where next</h2>
+<ul>
+<li><a href="api-reference.html">API reference</a>, generated from the docstrings</li>
+<li><a href="../DESIGN.md">DESIGN.md</a> how the toolkit works inside; <a href="../COORDINATES.md">COORDINATES.md</a>, <a href="../KEYS.md">KEYS.md</a></li>
+<li><a href="../../CHANGELOG.md">CHANGELOG.md</a> before upgrading</li>
+</ul>
+</body>
+</html>

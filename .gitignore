@@ -1,0 +1,18 @@
+__pycache__/
+*.pyc
+.venv*/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+/build/
+/dist/
+*.egg-info/
+
+# Written by the export from the source tree; not tracked
+EXPORTED-FROM.txt
+
+# Built by tools/make_docs.py and attached to releases, not tracked
+docs/pdf/
+
+# C++ build output (cpp/build/build.py)
+cpp/_work/

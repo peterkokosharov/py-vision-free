@@ -1,0 +1,11 @@
+# Source distribution = the package plus the files a reader or packager needs.
+# Tests, docs, examples, tools and the C++ comparison build live in the Git repository only.
+include LICENSE NOTICE.md README.md CHANGELOG.md pyproject.toml
+prune tests
+prune docs
+prune examples
+prune tools
+prune cpp
+prune build
+prune .github
+global-exclude __pycache__ *.py[cod]
