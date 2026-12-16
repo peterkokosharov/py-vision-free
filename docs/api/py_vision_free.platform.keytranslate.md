@@ -38,6 +38,23 @@ Use the aliases of ``profile`` from now on.
 
 True while a lone Esc is held back.
 
+### KeyTranslator.clear_hold
+
+```
+KeyTranslator.clear_hold() -> None
+```
+
+Forget a held Esc (a dialog opened: type-ahead is dropped).
+
+### KeyTranslator.read
+
+```
+KeyTranslator.read(read, timeout: float | None, clock) -> list[Event]
+```
+
+``read(timeout)`` the backend, bounded by the hold deadline, and translate the result with
+the time *after* the read (a read may block for seconds).
+
 ### KeyTranslator.timeout
 
 ```
@@ -62,10 +79,6 @@ inverse_aliases(profile: KeyProfile) -> dict[str, str]
 
 ``{physical spec: logical spec}`` for the aliases that are real keys (not ``Esc n``); a bare
 printable character is never an alias, so typing cannot be hijacked.
-
-## Constants
-
-- `DEFAULT_ESC_PREFIX_MS = 300`
 
 ---
 

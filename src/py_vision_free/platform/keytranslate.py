@@ -23,8 +23,6 @@ from collections.abc import Iterable
 from ..events import Event, EventKind, Mod, key_event
 from .keyprofile import KeyProfile, parse_spec, spec_of
 
-DEFAULT_ESC_PREFIX_MS = 300
-
 
 def inverse_aliases(profile: KeyProfile) -> dict[str, str]:
     """``{physical spec: logical spec}`` for the aliases that are real keys (not ``Esc n``); a bare
@@ -48,22 +46,37 @@ class KeyTranslator:
     def __init__(self, esc_prefix_ms: float = 0, profile: KeyProfile | None = None):
         self.esc_prefix = max(0.0, esc_prefix_ms) / 1000.0
         self._inverse: dict[str, tuple[str, Mod]] = {}
+        self.modal = False  # a modal dialog is open: Esc then a letter is not Alt+letter
         self._held_at: float | None = None
         if profile is not None:
             self.set_profile(profile)
 
     def set_profile(self, profile: KeyProfile) -> None:
         """Use the aliases of ``profile`` from now on."""
-        self._inverse = {}
+        inverse: dict[str, tuple[str, Mod]] = {}
         for phys, logical in inverse_aliases(profile).items():
             parsed = parse_spec(logical)
             if parsed is not None:
-                self._inverse[phys] = parsed
+                inverse[phys] = parsed
+        self._inverse = inverse
 
     @property
     def holding(self) -> bool:
         """True while a lone Esc is held back."""
         return self._held_at is not None
+
+    def clear_hold(self) -> None:
+        """Forget a held Esc (a dialog opened: type-ahead is dropped)."""
+        self._held_at = None
+
+    def read(self, read, timeout: float | None, clock) -> list[Event]:
+        """``read(timeout)`` the backend, bounded by the hold deadline, and translate the result with
+        the time *after* the read (a read may block for seconds)."""
+        hold = self.timeout(clock())
+        if hold is not None:
+            timeout = hold if timeout is None else min(timeout, hold)
+        events = read(timeout)
+        return self.process(events, clock())
 
     def timeout(self, now: float) -> float | None:
         """Seconds until the held Esc is due, or None when nothing is held."""
@@ -99,7 +112,7 @@ class KeyTranslator:
         if ev.kind == EventKind.KEY and ev.mods == Mod.NONE and len(ev.key) == 1:
             if ev.key in "0123456789":
                 return [key_event(f"F{10 if ev.key == '0' else int(ev.key)}")]
-            if ev.key.isalpha():
+            if ev.key.isalpha() and not self.modal:
                 return [key_event(ev.key.upper(), Mod.ALT, text=ev.text or ev.key.lower())]
         return [key_event("Esc"), self._alias(ev)]
 

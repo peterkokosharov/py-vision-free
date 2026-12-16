@@ -43,7 +43,8 @@ __all__ = [
     "mark_available", "mark_unavailable", "unavailable_keys", "key_label", "key_labels", "logical_label",
     "command_label", "register_command_key", "set_key_names", "key_names", "take_keys_arg",
     "expand_placeholders", "revision", "add_listener", "default_command_for", "esc_prefix_ms",
-    "env_esc_prefix_ms", "builtin_names",
+    "env_esc_prefix_ms", "builtin_names", "command_keys", "clamp_esc_prefix",
+    "DEFAULT_ESC_PREFIX_MS",
 ]
 
 # The keys the library itself acts on, as (command, logical key). QUIT and CLOSE are defaults the
@@ -53,6 +54,8 @@ LIBRARY_KEYS: tuple[tuple[int, str], ...] = (
     (Command.HELP, "F1"), (Command.NEXT, "F6"), (Command.PREV, "Shift+F6"),
     (Command.ZOOM, "F5"), (Command.RESIZE, "Ctrl+F5"),
 )
+DEFAULT_ESC_PREFIX_MS = 200
+MAX_ESC_PREFIX_MS = 2000
 _DEFAULT_KEYS = {"Alt+X": Command.QUIT, "Alt+F3": Command.CLOSE}
 _NAME_DEFAULTS = {"Ctrl": "Ctrl", "Alt": "Alt", "Shift": "Shift", "Esc": "Esc", "sep": "+"}
 _PLACEHOLDER = re.compile(r"\[\[(key|cmd):([^\[\]]+)\]\]")
@@ -67,7 +70,7 @@ class _State:
         self.names: dict[str, str] = dict(_NAME_DEFAULTS)
         self.revision = 0
         self.default_override: str | None = None
-        self.esc_prefix = 300
+        self.esc_prefix = DEFAULT_ESC_PREFIX_MS
         self.registry: dict[int, list[str]] = {}
         self.listeners: list[Any] = []
 
@@ -80,9 +83,10 @@ def configure(override: str | None = None, *, headless: bool = False,
               esc_prefix_ms: int | None = None) -> Detection:
     """Choose the profile for a program (called by ``Program``); forgets earlier ``mark_*`` calls."""
     _S.unavailable = set()
+    _S.registry = {}  # a new program registers its own status and menu keys
     _S.detection = detect(environ, platform, override or _S.default_override, headless)
     if esc_prefix_ms is not None:
-        _S.esc_prefix = esc_prefix_ms
+        _S.esc_prefix = clamp_esc_prefix(esc_prefix_ms)
     _bump()
     return _S.detection
 
@@ -293,5 +297,13 @@ def builtin_names() -> list[str]:
 
 def env_esc_prefix_ms(environ: Mapping[str, str] | None = None) -> int | None:
     """``PYVISION_ESC_PREFIX_MS`` as an int, or None when unset or not a number."""
-    raw = (os.environ if environ is None else environ).get("PYVISION_ESC_PREFIX_MS", "")
-    return int(raw) if raw.strip().isdigit() else None
+    raw = (os.environ if environ is None else environ).get("PYVISION_ESC_PREFIX_MS", "").strip()
+    try:
+        return clamp_esc_prefix(int(raw)) if raw.isdecimal() else None
+    except ValueError:
+        return None
+
+
+def clamp_esc_prefix(ms: int) -> int:
+    """``ms`` limited to 0..2000 (0 switches the Esc fallback off)."""
+    return max(0, min(MAX_ESC_PREFIX_MS, int(ms)))

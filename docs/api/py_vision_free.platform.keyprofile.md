@@ -74,11 +74,11 @@ Where ``keys.ini`` lives: ``%APPDATA%\py-vision`` on Windows, else ``$XDG_CONFIG
 ## read_user_file
 
 ```
-read_user_file(path: Path) -> dict | None
+read_user_file(path: Path, problems: list[str] | None = None) -> dict | None
 ```
 
 Read a ``keys.ini``: ``{"name", "aliases", "grabs", "available"}``, or None when the file is
-missing or broken (the caller logs one line).
+missing or broken. A broken file logs one warning and adds its reason to ``problems``.
 
 ## merge
 

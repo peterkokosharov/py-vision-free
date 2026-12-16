@@ -569,7 +569,7 @@ class Program(Group):
                  esc_prefix_ms: int | None = None, default_keys: bool = True):
         """``keys`` names the key profile (or a keys.ini path; default: detected, see
         :mod:`py_vision_free.keys`); ``esc_prefix_ms`` is how long a lone Esc waits for a digit or
-        letter (Esc 1 = F1, Esc x = Alt+X; default 300, 0 off, headless off); ``default_keys=False``
+        letter (Esc 1 = F1, Esc x = Alt+X; default 200, 0..2000, 0 off, headless off); ``default_keys=False``
         drops the library's Alt+X (quit) and Alt+F3 (close)."""
         self.terminal = terminal
         w, h = terminal.size()
@@ -630,7 +630,8 @@ class Program(Group):
         if esc_prefix_ms is None:
             esc_prefix_ms = _keys.env_esc_prefix_ms()
         if esc_prefix_ms is None:
-            esc_prefix_ms = 0 if headless else 300
+            esc_prefix_ms = 0 if headless else _keys.DEFAULT_ESC_PREFIX_MS
+        esc_prefix_ms = _keys.clamp_esc_prefix(esc_prefix_ms)
         _keys.configure(keys, headless=headless, esc_prefix_ms=esc_prefix_ms)
         self._keytrans = KeyTranslator(esc_prefix_ms, _keys.active_profile())
         _keys.add_listener(self._keys_changed)
@@ -724,7 +725,7 @@ class Program(Group):
             cmd = _keys.default_command_for(ev.key, ev.mods)  # Alt+X quits, Alt+F3 closes
             if cmd:
                 ev.clear()
-                self.handle_own_command(command_event(cmd))
+                self.put_event(command_event(cmd))  # a normal command: overrides see it
 
     def _global_key_views(self) -> list:
         """Desktop children that want keys whatever has the focus (the
@@ -746,6 +747,7 @@ class Program(Group):
         if grace <= 0:
             return
         view._grace_until = self.clock() + grace / 1000.0  # type: ignore[attr-defined]
+        self._keytrans.clear_hold()
         if self.terminal.is_headless:
             self.terminal.script_hold = True  # script items are typed later, not ahead
         waiting = self._pushback + self.terminal.read(0)
@@ -1154,11 +1156,9 @@ class Program(Group):
         held, self._pushback = self._pushback, []
         if self.terminal.is_headless:
             self.terminal.script_hold = bool(posted or held)  # see HeadlessTerminal.read
-        now = self.clock()
-        hold = self._keytrans.timeout(now)
-        if hold is not None:
-            timeout = hold if timeout is None else min(timeout, hold)
-        events = self._keytrans.process(self.terminal.read(0 if posted or held else timeout), now)
+        self._keytrans.modal = bool(self._modal_stack)
+        events = self._keytrans.read(self.terminal.read, 0 if posted or held else timeout,
+                                     self.clock)
         batch = posted + held + events
         if not self.terminal.is_headless:
             now = self.clock()

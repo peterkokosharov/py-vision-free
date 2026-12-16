@@ -51,11 +51,15 @@ terminal, maps one to the other in both directions.
 **Universal fallback (every terminal, every platform):** `Esc` then a digit is F1..F10 (`Esc 1` = F1,
 `Esc 0` = F10) and `Esc` then a letter is Alt+letter, as in Midnight Commander. A real Alt+digit
 arrives as one burst and is not touched, so Alt+1..9 still select windows. A *lone* Esc is held up to
-`Program(esc_prefix_ms=300)` (env `PYVISION_ESC_PREFIX_MS`; 0 switches the fallback off); `Esc Esc` is
+`Program(esc_prefix_ms=200)` (env `PYVISION_ESC_PREFIX_MS`; 0 to 2000, 0 switches the fallback off); `Esc Esc` is
 one Esc at once. Headless programs do not hold Esc unless asked.
 
-**Library defaults:** `Alt+X` quits and `Alt+F3` closes the front window, applied only when nothing
-else used the key; `Program(default_keys=False)` opts out. Where Alt+F3 is taken, `Ctrl+W` closes.
+While a modal dialog is open, `Esc` then a letter is *not* Alt+letter (Esc reaches the dialog at once, so
+`Esc` then `y` cancels a Yes/No box); `Esc` then a digit is still an F-key.
+
+**Library defaults, new for every program:** `Alt+X` quits and `Alt+F3` closes the front window, applied
+only when nothing else used the key. They arrive as ordinary `Command.QUIT` / `Command.CLOSE` events, so a
+`handle_event` override (an unsaved-text check) sees them. Opt out with `Program(default_keys=False)`. Where Alt+F3 is taken, `Ctrl+W` closes.
 
 **Choosing the profile**, first match wins: `Program(keys="vte")` or the demos' `--keys vte`, then the
 environment variable `PYVISION_KEYS` (a profile name or the path of a keys file), then the terminal

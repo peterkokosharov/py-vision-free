@@ -20,6 +20,7 @@ Standard library only.
 from __future__ import annotations
 
 import configparser
+import logging
 import os
 import re
 import sys
@@ -29,6 +30,7 @@ from pathlib import Path
 
 from ..events import Mod
 
+_log = logging.getLogger("py_vision_free")
 _MODS = (("ctrl", Mod.CTRL, "Ctrl"), ("alt", Mod.ALT, "Alt"), ("shift", Mod.SHIFT, "Shift"))
 _NAMED = frozenset({"Enter", "Esc", "Tab", "Backspace", "Delete", "Insert", "Home", "End",
                     "PageUp", "PageDown", "Up", "Down", "Left", "Right", "Space"})
@@ -208,15 +210,19 @@ def _split(value: str) -> tuple[str, ...]:
     return tuple(v for v in out if v)
 
 
-def read_user_file(path: Path) -> dict | None:
+def read_user_file(path: Path, problems: list[str] | None = None) -> dict | None:
     """Read a ``keys.ini``: ``{"name", "aliases", "grabs", "available"}``, or None when the file is
-    missing or broken (the caller logs one line)."""
+    missing or broken. A broken file logs one warning and adds its reason to ``problems``."""
     parser = configparser.ConfigParser(interpolation=None, delimiters=("=",))
     parser.optionxform = str  # type: ignore[assignment,method-assign]  # keys are case-sensitive
     try:
         if not parser.read(path, encoding="utf-8"):
-            return None
-    except (configparser.Error, OSError, UnicodeError):
+            return None  # missing: nothing to say
+    except (configparser.Error, OSError, UnicodeError) as exc:
+        note = f"keys file {path} ignored: {type(exc).__name__}"
+        _log.warning("py_vision_free: %s", note)
+        if problems is not None:
+            problems.append(note)
         return None
     aliases: dict[str, tuple[str, ...]] = {}
     for logical, physical in parser.items("aliases") if parser.has_section("aliases") else []:
@@ -261,7 +267,7 @@ def _base_choice(override: str | None, env: Mapping[str, str], platform: str,
             reasons.append(f"chosen by override {override!r}")
             return override, "override", None
         if path.is_file():
-            user = read_user_file(path)
+            user = read_user_file(path, reasons)
             if user is not None:
                 reasons.append(f"keys file {path}")
                 if user["name"] in BUILTIN:
@@ -307,7 +313,7 @@ def detect(environ: Mapping[str, str] | None = None, platform: str | None = None
     path = user_file_path(env, plat)
     user_file = ""
     if user is None and path is not None:
-        user = read_user_file(path)
+        user = read_user_file(path, reasons)
         user_file = str(path) if user is not None else ""
     if user is not None:
         profile = _apply_user(profile, user)

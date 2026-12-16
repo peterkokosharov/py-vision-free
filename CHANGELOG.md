@@ -14,9 +14,11 @@ terminal.
   `MenuItem` shortcuts that spell a key are generated too (they now read `Alt+F3`, not `Alt-F3`).
   `key_label`, `key_labels`, `command_label`, `set_key_names`, `mark_unavailable`, `mark_available`.
 - Universal fallback: `Esc` then a digit is F1..F10, `Esc` then a letter is Alt+letter. A lone Esc is held
-  up to `esc_prefix_ms` (300; env `PYVISION_ESC_PREFIX_MS`; 0 = off). Alt+1..9 are unchanged.
-- Library defaults: `Alt+X` quits, `Alt+F3` (or `Ctrl+W` where Alt+F3 is taken) closes, only when no view
-  used the key; `Program(default_keys=False)` opts out.
+  up to `esc_prefix_ms` (200; env `PYVISION_ESC_PREFIX_MS`, 0..2000; 0 = off). Alt+1..9 are unchanged. In a modal dialog
+  `Esc` then a letter stays Esc and a letter, so Esc cancels at once.
+- NEW DEFAULT KEYS for every program: `Alt+X` quits, `Alt+F3` (or `Ctrl+W` where Alt+F3 is taken) closes, only when no view
+  used the key, as normal `Command.QUIT` / `Command.CLOSE` events (so `handle_event` overrides see them);
+  `Program(default_keys=False)` opts out.
 - New `Command.KEYS` and the read-only Keys screen (`widgets.keysview.show_keys`); `Command.KEYS_CHANGED`
   is broadcast when labels change. `key_conflicts` also reports a status key that a profile alias turns
   into another key. Help text may use `[[key:F1]]` and `[[cmd:QUIT]]`.

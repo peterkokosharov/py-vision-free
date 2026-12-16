@@ -1056,9 +1056,14 @@ StatusItem(&quot;Exit&quot;, &quot;Alt+X&quot;, Command.QUIT)   # drawn as &quot
 <h2 id="py_vision_free.keys-env_esc_prefix_ms">env_esc_prefix_ms</h2>
 <pre><code>env_esc_prefix_ms(environ: Mapping[str, str] | None = None) -&gt; int | None</code></pre>
 <p><code>PYVISION_ESC_PREFIX_MS</code> as an int, or None when unset or not a number.</p>
+<h2 id="py_vision_free.keys-clamp_esc_prefix">clamp_esc_prefix</h2>
+<pre><code>clamp_esc_prefix(ms: int) -&gt; int</code></pre>
+<p><code>ms</code> limited to 0..2000 (0 switches the Esc fallback off).</p>
 <h2 id="py_vision_free.keys-constants">Constants</h2>
 <ul>
 <li><code>LIBRARY_KEYS = ( (Command.QUIT, &quot;Alt+X&quot;), (Command.CLOSE, &quot;Alt+F3&quot;), (Command.MENU...</code></li>
+<li><code>DEFAULT_ESC_PREFIX_MS = 200</code></li>
+<li><code>MAX_ESC_PREFIX_MS = 2000</code></li>
 </ul>
 </section>
 <section class="module" id="py_vision_free.platform"><h1>py_vision_free.platform</h1>
@@ -1177,8 +1182,8 @@ is_headless             True for the in-memory test terminal</code></pre>
 <pre><code>user_file_path(env: Mapping[str, str], platform: str) -&gt; Path | None</code></pre>
 <p>Where <code>keys.ini</code> lives: <code>%APPDATA%\py-vision</code> on Windows, else <code>$XDG_CONFIG_HOME</code> or <code>~/.config</code>; None when the environment names no home.</p>
 <h2 id="py_vision_free.platform.keyprofile-read_user_file">read_user_file</h2>
-<pre><code>read_user_file(path: Path) -&gt; dict | None</code></pre>
-<p>Read a <code>keys.ini</code>: <code>{&quot;name&quot;, &quot;aliases&quot;, &quot;grabs&quot;, &quot;available&quot;}</code>, or None when the file is missing or broken (the caller logs one line).</p>
+<pre><code>read_user_file(path: Path, problems: list[str] | None = None) -&gt; dict | None</code></pre>
+<p>Read a <code>keys.ini</code>: <code>{&quot;name&quot;, &quot;aliases&quot;, &quot;grabs&quot;, &quot;available&quot;}</code>, or None when the file is missing or broken. A broken file logs one warning and adds its reason to <code>problems</code>.</p>
 <h2 id="py_vision_free.platform.keyprofile-merge">merge</h2>
 <pre><code>merge(base: KeyProfile, *others: KeyProfile) -&gt; KeyProfile</code></pre>
 <p><code>base</code> plus overlays: aliases of the base come first, grabs and notes are joined.</p>
@@ -1209,6 +1214,12 @@ is_headless             True for the in-memory test terminal</code></pre>
 <h3 id="py_vision_free.platform.keytranslate-keytranslator.holding">KeyTranslator.holding</h3>
 <p><em>property</em></p>
 <p>True while a lone Esc is held back.</p>
+<h3 id="py_vision_free.platform.keytranslate-keytranslator.clear_hold">KeyTranslator.clear_hold</h3>
+<pre><code>KeyTranslator.clear_hold() -&gt; None</code></pre>
+<p>Forget a held Esc (a dialog opened: type-ahead is dropped).</p>
+<h3 id="py_vision_free.platform.keytranslate-keytranslator.read">KeyTranslator.read</h3>
+<pre><code>KeyTranslator.read(read, timeout: float | None, clock) -&gt; list[Event]</code></pre>
+<p><code>read(timeout)</code> the backend, bounded by the hold deadline, and translate the result with the time <em>after</em> the read (a read may block for seconds).</p>
 <h3 id="py_vision_free.platform.keytranslate-keytranslator.timeout">KeyTranslator.timeout</h3>
 <pre><code>KeyTranslator.timeout(now: float) -&gt; float | None</code></pre>
 <p>Seconds until the held Esc is due, or None when nothing is held.</p>
@@ -1218,10 +1229,6 @@ is_headless             True for the in-memory test terminal</code></pre>
 <h2 id="py_vision_free.platform.keytranslate-inverse_aliases">inverse_aliases</h2>
 <pre><code>inverse_aliases(profile: KeyProfile) -&gt; dict[str, str]</code></pre>
 <p><code>{physical spec: logical spec}</code> for the aliases that are real keys (not <code>Esc n</code>); a bare printable character is never an alias, so typing cannot be hijacked.</p>
-<h2 id="py_vision_free.platform.keytranslate-constants">Constants</h2>
-<ul>
-<li><code>DEFAULT_ESC_PREFIX_MS = 300</code></li>
-</ul>
 </section>
 <section class="module" id="py_vision_free.platform.posix"><h1>py_vision_free.platform.posix</h1>
 <p>Source: <code>src/py_vision_free/platform/posix.py</code></p>

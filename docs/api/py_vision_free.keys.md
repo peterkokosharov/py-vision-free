@@ -205,9 +205,19 @@ env_esc_prefix_ms(environ: Mapping[str, str] | None = None) -> int | None
 
 ``PYVISION_ESC_PREFIX_MS`` as an int, or None when unset or not a number.
 
+## clamp_esc_prefix
+
+```
+clamp_esc_prefix(ms: int) -> int
+```
+
+``ms`` limited to 0..2000 (0 switches the Esc fallback off).
+
 ## Constants
 
 - `LIBRARY_KEYS = ( (Command.QUIT, "Alt+X"), (Command.CLOSE, "Alt+F3"), (Command.MENU...`
+- `DEFAULT_ESC_PREFIX_MS = 200`
+- `MAX_ESC_PREFIX_MS = 2000`
 
 ---
 
