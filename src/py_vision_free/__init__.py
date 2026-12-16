@@ -11,6 +11,7 @@ event loop, cross-platform rendering and input, and the widgets.
 
 from __future__ import annotations
 
+from . import keys
 from .app import Application, Desktop, Program
 from .commands import CMD_SCREEN_BASE, COMMAND_SET_CHANGED
 from .events import (
@@ -45,7 +46,7 @@ from .window import Dialog, Window
 __version__ = "1.0.1"  # equal to pyproject.toml and the release tag (publish.yml checks)
 
 __all__ = [
-    "__version__",
+    "__version__", "keys",
     "Point", "Rect",
     "Style", "Theme", "get_theme",
     "Buffer", "DrawContext", "Screen",

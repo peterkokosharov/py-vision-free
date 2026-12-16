@@ -25,7 +25,7 @@ class Hello(Application):
     def setup(self) -> None:
         w, h = self.screen.width, self.screen.height
         self.set_status_line(StatusLine(Rect(0, h - 1, w, h), [
-            StatusItem("~Alt-X~ Exit", "Alt+X", Command.QUIT),
+            StatusItem("Exit", "Alt+X", Command.QUIT),
         ]))
         win = Window(Rect(10, 3, 50, 10), "Hello")
         win.insert(StaticText(Rect(2, 1, 36, 4), "Hello, terminal!", role="window"))
@@ -35,7 +35,7 @@ class Hello(Application):
 Hello(open_terminal()).run()
 ```
 
-Alt-X quits. The `examples/` folder has `hello.py`, `mmenu.py`, `palette.py` and
+Alt+X quits. The `examples/` folder has `hello.py`, `mmenu.py`, `palette.py` and
 `tvdemo/`, small programs in the shape of the demos that come with Turbo Vision.
 
 ## Links

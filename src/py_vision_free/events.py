@@ -92,6 +92,8 @@ class Command(IntEnum):
     FILE_OPEN = 32  # file dialog buttons (12): Open, Replace and Clear end the dialog with these
     FILE_REPLACE = 33
     FILE_CLEAR = 34
+    KEYS = 35  # show the read-only Keys screen (active profile, every command with its key)
+    KEYS_CHANGED = 36  # broadcast when the key profile, key availability or key names changed
 
 
 CMD_USER = 1000  # application commands start here

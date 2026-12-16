@@ -6,7 +6,7 @@
 .title Contents
 .keywords help, start
 
-Welcome to the py_vision_free demo. Press F1 anywhere to get help on what you are
+Welcome to the py_vision_free demo. Press [[key:F1]] anywhere to get help on what you are
 doing. Choose a subject below with Tab and Enter, or click it.
 
 - {Keys and mouse:Keys}
@@ -24,9 +24,9 @@ See also the {Index}.
 .title Keys and mouse
 .keywords keyboard, shortcuts, F10
 
-F10 opens the menu bar; Alt plus the highlighted letter opens one menu. F6
-selects the next window, Alt-F3 closes the front one, F5 zooms it and Ctrl-F5
-lets you move and resize it with the arrow keys. Alt-X leaves the demo.
+[[key:F10]] opens the menu bar; Alt plus the highlighted letter opens one menu. [[key:F6]]
+selects the next window, [[key:Alt+F3]] closes the front one, [[key:F5]] zooms it and [[key:Ctrl+F5]]
+lets you move and resize it with the arrow keys. [[key:Alt+X]] leaves the demo.
 
 The mouse does the same: click a menu title, drag a window by its title bar,
 resize it by a bottom corner.
@@ -49,7 +49,7 @@ About... shows who made the demo.
 - Change Dir... asks for a folder; Open... then looks there first.
 - DOS Shell (on Linux and macOS: Shell) runs your command shell in this window;
   type EXIT to come back (Ctrl-D works too on Linux and macOS).
-- Exit (Alt-X) leaves the demo.
+- Exit ([[key:Alt+X]]) leaves the demo.
 
 .topic OpenFile=5
 .title Opening a file
@@ -72,8 +72,8 @@ they are greyed out; they work in any program that adds one.
 .title The Windows menu
 .keywords tile, cascade, zoom, resize, next, close
 
-Resize/move (Ctrl-F5), Zoom (F5), Next (F6), Previous (Shift-F6), Close
-(Alt-F3), Tile and Cascade act on the windows on the desktop. They are greyed while the desktop is empty.
+Resize/move ([[key:Ctrl+F5]]), Zoom ([[key:F5]]), Next ([[key:F6]]), Previous ([[key:Shift+F6]]), Close
+([[key:Alt+F3]]), Tile and Cascade act on the windows on the desktop. They are greyed while the desktop is empty.
 
 .topic OptionsMenu=8
 .title The Options menu
@@ -131,7 +131,7 @@ always solvable.
 .title The event viewer
 .keywords events, log, debug
 
-Logs every event the program receives, one line each (Alt-0 opens it). Useful
+Logs every event the program receives, one line each ([[key:Alt+0]] opens it). Useful
 when you want to see which key or mouse event a terminal really sends.
 
 .topic HelpWindow=16

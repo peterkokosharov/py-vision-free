@@ -26,7 +26,7 @@ class Hello(Application):
     def setup(self):
         w, h = self.screen.width, self.screen.height
         self.set_status_line(StatusLine(Rect(0, h - 1, w, h),
-                                        [StatusItem("~Alt-X~ Exit", "Alt+X", Command.QUIT)]))
+                                        [StatusItem("Exit", "Alt+X", Command.QUIT)]))
         win = Window(Rect(10, 3, 50, 10), "Hello")
         win.insert(StaticText(Rect(2, 2, 36, 3), "Hello, World!"))
         self.desktop.insert(win)
@@ -64,7 +64,7 @@ is in `py_vision_free.editors`, the help system (F1) in `py_vision_free.help`.
 **Events.** Input arrives as `Event` objects: keys, mouse, paste, resize and commands. A key goes
 first to the menu bar and other pre-process views, then down the chain of focused views, then to
 the status line; a mouse event goes to the top-most view under the pointer. A view that handles
-an event calls `ev.clear()` so nobody else sees it. Which view gets which key: [KEYS.md](KEYS.md).
+an event calls `ev.clear()` so nobody else sees it. Which view gets which key: [KEYS.md](KEYS.md). Write the classic key names (`"F1"`, `"Alt+X"`) and let the toolkit show them: `StatusItem("Exit", "Alt+X", Command.QUIT)` is drawn with the key that works in this terminal (a key profile per terminal, `Esc 1` for F1 where the terminal keeps F1; *Help > Keys* shows them), and `Alt+X` quits by default.
 
 **Commands.** A command is an integer that says *what* to do, not which key did it. Buttons, menu
 items and status items all send commands; the program reacts in `handle_own_command`. Your own

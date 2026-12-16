@@ -5,7 +5,8 @@
 
 A menu is a list of :class:`MenuItem`. An item is a command, a separator
 (``"-"``) or the head of a nested submenu (``submenu=[...]``); an optional
-``shortcut`` text is shown right-aligned and only reminds, it binds no key.
+``shortcut`` text is shown right-aligned and only reminds, it binds no key; a shortcut that
+spells a key (``"Alt-X"``, ``"F10"``) is shown as the label the active key profile gives it.
 The open boxes (pull-down plus any nested submenus) are drawn by the program
 on top of everything, each with a shadow.
 
@@ -20,12 +21,14 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
-from ..events import Command, Event, EventKind, Mod, key_spec
+from .. import keys as _keys
+from ..events import Command, Event, EventKind, Mod
 from ..geometry import Rect
-from ..icons import expand_icons
+from ..platform.keyprofile import norm_spec
 from ..screen import DrawContext
 from ..text import ARROW_RIGHT, BOX_SINGLE, cut_to_width, parse_hotkey, str_width
 from ..views import Option, View
+from .statusitem import StatusItem, key_conflicts  # noqa: F401  (re-exported)
 
 if TYPE_CHECKING:
     from ..app import Program
@@ -57,6 +60,8 @@ class MenuItem:
         self.command_off = False  # set from the program's command set
         self.is_separator = text == "-"
         self.shortcut = shortcut
+        if shortcut and command:
+            _keys.register_command_key(command, shortcut)
         self.help_ctx = help_ctx  # F1 on this item opens the help topic of this context
         if submenu is None or isinstance(submenu, SubMenu):
             self.submenu: SubMenu | None = submenu
@@ -71,7 +76,13 @@ class MenuItem:
     @property
     def suffix(self) -> str:
         """The right-hand text: an arrow for a submenu, else the shortcut."""
-        return ARROW_RIGHT if self.submenu is not None else self.shortcut
+        if self.submenu is not None:
+            return ARROW_RIGHT
+        if norm_spec(self.shortcut) is not None:
+            label = _keys.key_label(self.shortcut)  # a key: shown as this terminal needs it
+            if label != _keys.logical_label(self.shortcut):
+                return label
+        return self.shortcut  # other text, or the profile changes nothing: as written
 
     @property
     def enabled(self) -> bool:
@@ -536,15 +547,6 @@ class MenuPopup(_MenuChain, View):
             ev.clear()
 
 
-class StatusItem:
-    """One status-line hint: a label, the key that fires it (e.g. ``"Alt+X"``) and its command."""
-
-    def __init__(self, label: str, key: str, command: int):
-        self.label = expand_icons(label)
-        self.key_name, self.key_mods = key_spec(key) if key else ("", Mod.NONE)
-        self.command = command
-
-
 class StatusDef:
     """Status items shown while the focused help context is in
     ``min_ctx..max_ctx`` (inclusive)."""
@@ -776,8 +778,9 @@ class StatusLine(View):
                 col += ctx.write_text(col, 0, text, self.get_style(role))
 
     def handle_event(self, ev: Event) -> None:
-        if ev.kind == EventKind.BROADCAST and ev.command == Command.COMMAND_SET_CHANGED:
-            self.draw_view()  # redraw the items with their new grey/normal look
+        if ev.kind == EventKind.BROADCAST and ev.command in (Command.COMMAND_SET_CHANGED,
+                                                               Command.KEYS_CHANGED):
+            self.draw_view()  # redraw the items with their new grey/normal look or key labels
         elif ev.kind == EventKind.KEY:
             for it in self.items or []:
                 if it.key_name and ev.key == it.key_name and ev.mods == it.key_mods:
@@ -818,19 +821,3 @@ class InfoLine(View):
         style = self.get_style(self.role)
         ctx.fill(Rect(0, 0, self.bounds.width, 1), " ", style)
         ctx.write_text(1, 0, cut_to_width(self.text, self.bounds.width - 1), style)
-
-
-def key_conflicts(menu_bar: MenuBar, status_line: StatusLine) -> list[str]:
-    """The status-line keys that the menu bar takes first, one line of text each.
-
-    The menu bar pre-processes Alt+letter for its top-level titles before the
-    focused view and the status line see the key (see ``docs/KEYS.md``), so a
-    status item on ``Alt+C`` never fires when a title is ``~C~hat``. An empty
-    list means no clash."""
-    titles = {sm.hotkey: sm.display for sm in menu_bar.submenus if sm.hotkey is not None}
-    found = []
-    for item in status_line.items:
-        if item.key_mods & Mod.ALT and item.key_name in titles:
-            found.append(f"Alt+{item.key_name}: the menu {titles[item.key_name]!r} takes it "
-                         f"before the status item {item.label!r}")
-    return found

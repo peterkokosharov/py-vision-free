@@ -34,6 +34,7 @@ from py_vision_free import CMD_USER, Application, Command, Event, Rect  # noqa: 
 from py_vision_free.app import shell_menu_label  # noqa: E402
 from py_vision_free.color import detect_depth  # noqa: E402
 from py_vision_free.events import key_event  # noqa: E402
+from py_vision_free.keys import key_label, take_keys_arg  # noqa: E402
 from py_vision_free.platform import open_terminal  # noqa: E402
 from py_vision_free.platform.headless import HeadlessTerminal  # noqa: E402
 from py_vision_free.widgets import (  # noqa: E402
@@ -72,6 +73,12 @@ def item(text: str, command: int, shortcut: str = "", width: int = 0) -> MenuIte
     return MenuItem(text, command, shortcut=shortcut)
 
 
+def _window_text(n: int) -> str:
+    """The text of window ``n``; it names the key that selects it when this terminal has one."""
+    label = key_label(f"Alt+{n}") if n <= 9 else ""
+    return f"Window number {n}.\n{label} selects it." if label else f"Window number {n}."
+
+
 class HelloApp(Application):
     def setup(self) -> None:
         w, h = self.screen.width, self.screen.height
@@ -81,25 +88,26 @@ class HelloApp(Application):
                 item("~N~ew window", CM_NEW_WINDOW, "F4", 20),
                 item(shell_menu_label(), CM_DOS_SHELL),
                 item("S~y~stem info...", CM_SYSINFO),
+                item("~K~eys...", Command.KEYS),
                 MenuItem("-"),
-                item("E~x~it", Command.QUIT, "Alt-X", 20),
+                item("E~x~it", Command.QUIT, "Alt+X", 20),
             ]),
             SubMenu("~W~indow", [
                 item("~T~ile", Command.TILE),
                 item("C~a~scade", Command.CASCADE),
                 item("~N~ext", Command.NEXT, "F6", 14),
-                item("~P~revious", Command.PREV, "Shift-F6", 14),
+                item("~P~revious", Command.PREV, "Shift+F6", 14),
                 item("~Z~oom", Command.ZOOM, "F5", 14),
-                item("~R~esize/move", Command.RESIZE, "Ctrl-F5", 14),
-                item("~C~lose", Command.CLOSE, "Alt-F3", 14),
+                item("~R~esize/move", Command.RESIZE, "Ctrl+F5", 14),
+                item("~C~lose", Command.CLOSE, "Alt+F3", 14),
             ]),
         ]))
         self.set_status_line(StatusLine(Rect(0, h - 1, w, h), [
-            StatusItem("~Alt-X~ Exit", "Alt+X", Command.QUIT),
-            StatusItem("~F4~ New", "F4", CM_NEW_WINDOW),
-            StatusItem("~F6~ Next", "F6", Command.NEXT),
-            StatusItem("~Alt-F3~ Close", "Alt+F3", Command.CLOSE),
-            StatusItem("~F10~ Menu", "F10", Command.MENU),
+            StatusItem("Exit", "Alt+X", Command.QUIT),
+            StatusItem("New", "F4", CM_NEW_WINDOW),
+            StatusItem("Next", "F6", Command.NEXT),
+            StatusItem("Close", "Alt+F3", Command.CLOSE),
+            StatusItem("Menu", "F10", Command.MENU),
         ]))
         self.next_number = 1
         for _ in range(3):
@@ -122,8 +130,7 @@ class HelloApp(Application):
         step = (n - 1) % 8
         x, y = min(2 + step * 6, max(0, dw - 34)), min(1 + step * 2, max(0, dh - 8))
         win = self.open_window(f"Window {n}",
-                               f"Window number {n}.\nAlt-{n} selects it." if n <= 9
-                               else f"Window number {n}.",
+                               _window_text(n),
                                Rect(x, y, x + 34, y + 8))
         if n <= 9:
             win.number = n
@@ -176,6 +183,7 @@ def screen_snapshot(width: int = 80, height: int = 25) -> str:
 
 
 def main() -> int:
+    take_keys_arg(sys.argv)  # --keys NAME picks the key profile
     terminal = open_terminal()
     terminal.depth = detect_depth()
     build_hello(terminal).run()

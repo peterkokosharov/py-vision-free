@@ -26,6 +26,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .. import keys as _keys
 from ..text import cut_to_width, str_width
 
 MIN_LAYOUT_WIDTH = 8  # a narrower view is laid out as if it were this wide
@@ -111,7 +112,7 @@ def _atoms(items: list[Inline], ref_no: int) -> tuple[list[_Atom], int]:
             cur.append((item.text, ref_no))
             ref_no += 1
             continue
-        for part in re.split(r"(\s+)", item):
+        for part in re.split(r"(\s+)", _keys.expand_placeholders(item)):
             if not part:
                 continue
             if part.isspace():
@@ -209,7 +210,7 @@ class HelpTopic:
         self.blocks: list[Block] = []
         self.source = source
         self.line = line
-        self._layouts: dict[int, TopicLayout] = {}
+        self._layouts: dict[tuple[int, int], TopicLayout] = {}  # (width, key revision)
 
     def add_name(self, name: str, ctx: int = 0) -> None:
         """Add the first name (the topic's own) or an alias, with its context id."""
@@ -234,12 +235,13 @@ class HelpTopic:
     def layout(self, width: int) -> TopicLayout:
         """The topic wrapped to ``width`` columns (cached per width)."""
         width = max(MIN_LAYOUT_WIDTH, width)
-        cached = self._layouts.get(width)
+        slot = (width, _keys.revision())
+        cached = self._layouts.get(slot)
         if cached is None:
             cached = self._make_layout(width)
             if len(self._layouts) >= _LAYOUT_CACHE_LIMIT:
                 self._layouts.clear()
-            self._layouts[width] = cached
+            self._layouts[slot] = cached
         return cached
 
     def _make_layout(self, width: int) -> TopicLayout:
@@ -251,7 +253,8 @@ class HelpTopic:
             if not (isinstance(block, ListItem) and isinstance(previous, ListItem)):
                 out.lines.append([])  # a blank line between blocks, not between list items
             if isinstance(block, Preformatted):
-                out.lines.extend([(line, ROLE_PRE)] for line in block.lines)
+                out.lines.extend([(_keys.expand_placeholders(line), ROLE_PRE)]
+                                 for line in block.lines)
             elif isinstance(block, ListItem):
                 ref_no = out.add_wrapped(block.items, width, "- ", "  ", ref_no)
             else:

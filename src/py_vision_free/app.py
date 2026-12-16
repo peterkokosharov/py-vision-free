@@ -33,6 +33,7 @@ import time
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
+from . import keys as _keys
 from .events import (
     Command,
     Event,
@@ -44,6 +45,7 @@ from .events import (
     command_event,
 )
 from .geometry import Point, Rect
+from .platform.keytranslate import KeyTranslator
 from .screen import DrawContext, Screen, cast_shadow
 from .theme import Theme, get_theme
 from .views import Group, Grow, Option, State, View
@@ -563,10 +565,17 @@ class Program(Group):
     """The application root: owns the terminal, the screen, the desktop, the menu bar and status
     line, and runs the event loop (``run``, ``pump``, ``exec_view``)."""
 
-    def __init__(self, terminal, theme: str | Theme = "classic"):
+    def __init__(self, terminal, theme: str | Theme = "classic", *, keys: str | None = None,
+                 esc_prefix_ms: int | None = None, default_keys: bool = True):
+        """``keys`` names the key profile (or a keys.ini path; default: detected, see
+        :mod:`py_vision_free.keys`); ``esc_prefix_ms`` is how long a lone Esc waits for a digit or
+        letter (Esc 1 = F1, Esc x = Alt+X; default 300, 0 off, headless off); ``default_keys=False``
+        drops the library's Alt+X (quit) and Alt+F3 (close)."""
         self.terminal = terminal
         w, h = terminal.size()
         super().__init__(Rect(0, 0, w, h))
+        self.default_keys = default_keys
+        self._setup_keys(keys, esc_prefix_ms)
         self.the_theme: Theme = theme if isinstance(theme, Theme) else get_theme(theme)
         self.screen = Screen(w, h, depth=getattr(terminal, "depth", 0x1000000),
                              profile=getattr(terminal, "profile", None),
@@ -615,6 +624,22 @@ class Program(Group):
         self.insert(self.desktop)
         self.state |= State.FOCUSED | State.ACTIVE
         self.focus_child(self.desktop)
+
+    def _setup_keys(self, keys: str | None, esc_prefix_ms: int | None) -> None:
+        headless = bool(getattr(self.terminal, "is_headless", False))
+        if esc_prefix_ms is None:
+            esc_prefix_ms = _keys.env_esc_prefix_ms()
+        if esc_prefix_ms is None:
+            esc_prefix_ms = 0 if headless else 300
+        _keys.configure(keys, headless=headless, esc_prefix_ms=esc_prefix_ms)
+        self._keytrans = KeyTranslator(esc_prefix_ms, _keys.active_profile())
+        _keys.add_listener(self._keys_changed)
+
+    def _keys_changed(self) -> None:
+        """The key profile or a label changed: refresh the translator and redraw everything."""
+        self._keytrans.set_profile(_keys.active_profile())
+        self.screen.dirty = True
+        self.post(lambda: Group._route_broadcast(self, broadcast_event(Command.KEYS_CHANGED)))
 
     # -- composition --------------------------------------------------------
 
@@ -694,6 +719,12 @@ class Program(Group):
             if self.desktop.handle_window_key(ev):
                 return
         super().handle_event(ev)
+        if (self.default_keys and not ev.handled and ev.kind == EventKind.KEY
+                and not self._modal_stack):
+            cmd = _keys.default_command_for(ev.key, ev.mods)  # Alt+X quits, Alt+F3 closes
+            if cmd:
+                ev.clear()
+                self.handle_own_command(command_event(cmd))
 
     def _global_key_views(self) -> list:
         """Desktop children that want keys whatever has the focus (the
@@ -747,6 +778,12 @@ class Program(Group):
         if ev.command == Command.QUIT:
             self.running = False
             ev.clear()
+            return
+        if ev.command == Command.KEYS:
+            ev.clear()
+            from .widgets.keysview import show_keys  # late: the widgets import this module
+
+            show_keys(self)
             return
         if ev.command == Command.HELP and self.help_file is not None:
             ev.clear()
@@ -1056,6 +1093,9 @@ class Program(Group):
         auto = self._mouse_auto.timeout(now)
         if auto is not None:
             waits.append(auto)
+        hold = self._keytrans.timeout(now)  # a lone Esc waits for its digit or letter
+        if hold is not None:
+            waits.append(hold)
         if waits:
             return max(0.0, min(waits))
         if self.idle_handlers:
@@ -1114,7 +1154,11 @@ class Program(Group):
         held, self._pushback = self._pushback, []
         if self.terminal.is_headless:
             self.terminal.script_hold = bool(posted or held)  # see HeadlessTerminal.read
-        events = self.terminal.read(0 if posted or held else timeout)
+        now = self.clock()
+        hold = self._keytrans.timeout(now)
+        if hold is not None:
+            timeout = hold if timeout is None else min(timeout, hold)
+        events = self._keytrans.process(self.terminal.read(0 if posted or held else timeout), now)
         batch = posted + held + events
         if not self.terminal.is_headless:
             now = self.clock()
@@ -1365,8 +1409,8 @@ class Program(Group):
 class Application(Program):
     """Convenience base class; subclass and build the UI in ``setup``."""
 
-    def __init__(self, terminal, theme: str | Theme = "classic"):
-        super().__init__(terminal, theme)
+    def __init__(self, terminal, theme: str | Theme = "classic", **options):
+        super().__init__(terminal, theme, **options)  # keys=, esc_prefix_ms=, default_keys=
         self.setup()
 
     def setup(self) -> None:  # pragma: no cover - overridden by apps

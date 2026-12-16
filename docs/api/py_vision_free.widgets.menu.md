@@ -6,7 +6,8 @@ Menu bar, pull-down and popup menus, status line and info line.
 
 A menu is a list of :class:`MenuItem`. An item is a command, a separator
 (``"-"``) or the head of a nested submenu (``submenu=[...]``); an optional
-``shortcut`` text is shown right-aligned and only reminds, it binds no key.
+``shortcut`` text is shown right-aligned and only reminds, it binds no key; a shortcut that
+spells a key (``"Alt-X"``, ``"F10"``) is shown as the label the active key profile gives it.
 The open boxes (pull-down plus any nested submenus) are drawn by the program
 on top of everything, each with a shadow.
 
@@ -172,14 +173,6 @@ Refresh the enabled state of the commands and open the popup at its position.
 MenuPopup.handle_event(ev: Event) -> None
 ```
 
-## class StatusItem
-
-```
-StatusItem(label: str, key: str, command: int)
-```
-
-One status-line hint: a label, the key that fires it (e.g. ``"Alt+X"``) and its command.
-
 ## class StatusDef
 
 ```
@@ -315,19 +308,6 @@ Set the text shown and redraw.
 ```
 InfoLine.draw(ctx: DrawContext) -> None
 ```
-
-## key_conflicts
-
-```
-key_conflicts(menu_bar: MenuBar, status_line: StatusLine) -> list[str]
-```
-
-The status-line keys that the menu bar takes first, one line of text each.
-
-The menu bar pre-processes Alt+letter for its top-level titles before the
-focused view and the status line see the key (see ``docs/KEYS.md``), so a
-status item on ``Alt+C`` never fires when a title is ``~C~hat``. An empty
-list means no clash.
 
 ---
 

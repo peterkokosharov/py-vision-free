@@ -32,6 +32,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 from py_vision_free import CMD_USER, Application, Command, Event, Rect  # noqa: E402
 from py_vision_free.color import detect_depth  # noqa: E402
 from py_vision_free.events import EventKind, Mod, key_event  # noqa: E402
+from py_vision_free.keys import take_keys_arg  # noqa: E402
 from py_vision_free.platform import open_terminal  # noqa: E402
 from py_vision_free.platform.headless import HeadlessTerminal  # noqa: E402
 from py_vision_free.screen import DrawContext  # noqa: E402
@@ -93,9 +94,9 @@ class PaletteApp(Application):
             MenuItem("E~x~it", Command.QUIT),
         ]))
         self.set_status_line(StatusLine(Rect(0, h - 1, w, h), [
-            StatusItem("~Alt-P~ Palette", "Alt+P", CM_PALETTE),
-            StatusItem("~Alt-T~ Theme", "Alt+T", CM_THEME),
-            StatusItem("~Alt-X~ Exit", "Alt+X", Command.QUIT),
+            StatusItem("Palette", "Alt+P", CM_PALETTE),
+            StatusItem("Theme", "Alt+T", CM_THEME),
+            StatusItem("Exit", "Alt+X", Command.QUIT),
         ]))
 
     def open_palette(self) -> None:
@@ -150,6 +151,7 @@ def screen_snapshot(width: int = 80, height: int = 25) -> str:
 
 
 def main() -> int:
+    take_keys_arg(sys.argv)  # --keys NAME picks the key profile
     terminal = open_terminal()
     terminal.depth = detect_depth()
     build_palette(terminal).run()

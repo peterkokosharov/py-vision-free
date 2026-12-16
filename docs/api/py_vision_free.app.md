@@ -176,7 +176,7 @@ Desktop.draw(ctx: DrawContext) -> None
 ## class Program
 
 ```
-Program(terminal, theme: str | Theme = 'classic')    # bases: Group
+Program(terminal, theme: str | Theme = 'classic', *, keys: str | None = None, esc_prefix_ms: int | None = None, default_keys: bool = True)    # bases: Group
 ```
 
 The application root: owns the terminal, the screen, the desktop, the menu bar and status
@@ -474,7 +474,7 @@ passing on a cancel. A real terminal never drains: it waits.
 ## class Application
 
 ```
-Application(terminal, theme: str | Theme = 'classic')    # bases: Program
+Application(terminal, theme: str | Theme = 'classic', **options)    # bases: Program
 ```
 
 Convenience base class; subclass and build the UI in ``setup``.

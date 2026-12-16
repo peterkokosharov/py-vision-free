@@ -57,6 +57,7 @@ from py_vision_free.color import detect_depth  # noqa: E402
 from py_vision_free.events import EventKind, Mod, key_event  # noqa: E402
 from py_vision_free.fspolicy import safe_display_name  # noqa: E402
 from py_vision_free.help import HelpParseError, help_path_for, install_help, load, show_help  # noqa: E402
+from py_vision_free.keys import take_keys_arg  # noqa: E402
 from py_vision_free.platform import open_terminal  # noqa: E402
 from py_vision_free.platform.headless import HeadlessTerminal  # noqa: E402
 from py_vision_free.views import Grow  # noqa: E402
@@ -158,22 +159,22 @@ def build_menu_bar(width: int) -> MenuBar:
             item("Ca~l~endar", CM_CALENDAR, help_ctx=HC_CALENDAR),
             item("Ascii ~T~able", CM_ASCII, help_ctx=HC_ASCII),
             item("~C~alculator", CM_CALC, help_ctx=HC_CALC),
-            item("~E~vent Viewer", CM_EVENT_VIEW, "Alt-0", 24, HC_EVENTS),
+            item("~E~vent Viewer", CM_EVENT_VIEW, "Alt+0", 24, HC_EVENTS),
         ]),
         SubMenu("~F~ile", [
             item("~O~pen...", CM_OPEN, "F3", 22, HC_OPEN),
             item("~C~hange Dir...", CM_CHDIR, help_ctx=HC_FILE),
             MenuItem("-"),
             item(shell_menu_label(), CM_DOS_SHELL, help_ctx=HC_FILE),
-            item("E~x~it", Command.QUIT, "Alt-X", 22, HC_FILE),
+            item("E~x~it", Command.QUIT, "Alt+X", 22, HC_FILE),
         ]),
         SubMenu("~E~dit", [
             item("~U~ndo", CM_UNDO, help_ctx=HC_EDIT),
             MenuItem("-"),
-            item("Cu~t~", CM_CUT, "Shift-Del", 22, HC_EDIT),
-            item("~C~opy", CM_COPY, "Ctrl-Ins", 22, HC_EDIT),
-            item("~P~aste", CM_PASTE, "Shift-Ins", 22, HC_EDIT),
-            item("C~l~ear", CM_CLEAR, "Ctrl-Del", 22, HC_EDIT),
+            item("Cu~t~", CM_CUT, "Shift+Del", 22, HC_EDIT),
+            item("~C~opy", CM_COPY, "Ctrl+Ins", 22, HC_EDIT),
+            item("~P~aste", CM_PASTE, "Shift+Ins", 22, HC_EDIT),
+            item("C~l~ear", CM_CLEAR, "Ctrl+Del", 22, HC_EDIT),
         ]),
         SubMenu("~S~earch", [
             item("{search} ~F~ind...", CM_FIND, help_ctx=HC_EDIT),
@@ -181,11 +182,11 @@ def build_menu_bar(width: int) -> MenuBar:
             item("{next} ~S~earch again", CM_SEARCH_AGAIN, help_ctx=HC_EDIT),
         ]),
         SubMenu("~W~indows", [
-            item("~R~esize/move", Command.RESIZE, "Ctrl-F5", 22, HC_WINDOWS),
+            item("~R~esize/move", Command.RESIZE, "Ctrl+F5", 22, HC_WINDOWS),
             item("~Z~oom", Command.ZOOM, "F5", 22, HC_WINDOWS),
             item("~N~ext", Command.NEXT, "F6", 22, HC_WINDOWS),
-            item("~P~revious", Command.PREV, "Shift-F6", 22, HC_WINDOWS),
-            item("~C~lose", Command.CLOSE, "Alt-F3", 22, HC_WINDOWS),
+            item("~P~revious", Command.PREV, "Shift+F6", 22, HC_WINDOWS),
+            item("~C~lose", Command.CLOSE, "Alt+F3", 22, HC_WINDOWS),
             item("~T~ile", Command.TILE, help_ctx=HC_WINDOWS),
             item("C~a~scade", Command.CASCADE, help_ctx=HC_WINDOWS),
         ]),
@@ -201,9 +202,10 @@ def build_menu_bar(width: int) -> MenuBar:
         ]),
         SubMenu("~H~elp", [
             item("~C~ontents", CM_HELP_CONTENTS, help_ctx=HC_HELP),
-            item("~I~ndex", CM_HELP_INDEX, "Shift-F1", 22, HC_HELP),
+            item("~I~ndex", CM_HELP_INDEX, "Shift+F1", 22, HC_HELP),
             item("~P~revious topic", CM_HELP_PREVIOUS, help_ctx=HC_HELP),
             MenuItem("-"),
+            item("~K~eys...", Command.KEYS, help_ctx=HC_HELP),
             item("~S~ystem info...", CM_SYSINFO, help_ctx=HC_HELP),
         ]),
     ])
@@ -233,12 +235,12 @@ class TVDemoApp(Application):
         self.install_demo_help()
         self.set_menu_bar(build_menu_bar(w))
         self.set_status_line(StatusLine(Rect(0, h - 1, w, h), [
-            StatusItem("~F1~ Help", "F1", Command.HELP),
-            StatusItem("~F3~ Open", "F3", CM_OPEN),
-            StatusItem("~Alt-X~ Exit", "Alt+X", Command.QUIT),
-            StatusItem("~F5~ Zoom", "F5", Command.ZOOM),
-            StatusItem("~Alt-F3~ Close", "Alt+F3", Command.CLOSE),
-            StatusItem("~F10~ Menu", "F10", Command.MENU),
+            StatusItem("Help", "F1", Command.HELP),
+            StatusItem("Open", "F3", CM_OPEN),
+            StatusItem("Exit", "Alt+X", Command.QUIT),
+            StatusItem("Zoom", "F5", Command.ZOOM),
+            StatusItem("Close", "Alt+F3", Command.CLOSE),
+            StatusItem("Menu", "F10", Command.MENU),
         ]))
         # The clock and memory gadgets sit on top of the menu bar, at its right end.
         self.clock_view = ClockView(Rect(max(0, w - 10), 0, w, 1), self.now)
@@ -451,6 +453,7 @@ def screen_snapshot(width: int = 80, height: int = 25) -> str:
 
 
 def main() -> int:
+    take_keys_arg(sys.argv)  # --keys NAME picks the key profile
     terminal = open_terminal()
     terminal.depth = detect_depth()
     build_tvdemo(terminal).run()

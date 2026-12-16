@@ -31,6 +31,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 from py_vision_free import CMD_USER, Application, Command, Event, Rect  # noqa: E402
 from py_vision_free.color import detect_depth  # noqa: E402
 from py_vision_free.events import EventKind, Mod, broadcast_event, key_event  # noqa: E402
+from py_vision_free.keys import take_keys_arg  # noqa: E402
 from py_vision_free.platform import open_terminal  # noqa: E402
 from py_vision_free.platform.headless import HeadlessTerminal  # noqa: E402
 from py_vision_free.widgets import (  # noqa: E402
@@ -133,9 +134,9 @@ class MMenuApp(Application):
         self.chosen: list[int] = []  # recent-file commands picked so far
         self.set_menu_bar(build_bar(w))
         self.set_status_line(StatusLine(Rect(0, h - 1, w, h), [
-            StatusItem("~Alt-N~ Next menu", "Alt+N", CM_CYCLE),
-            StatusItem("~Alt-X~ Exit", "Alt+X", Command.QUIT),
-            StatusItem("~F10~ Menu", "F10", Command.MENU),
+            StatusItem("Next menu", "Alt+N", CM_CYCLE),
+            StatusItem("Exit", "Alt+X", Command.QUIT),
+            StatusItem("Menu", "F10", Command.MENU),
         ]))
         self.note = StaticText(Rect(2, 1, 40, 5), self._note_text(), role="window")
         win = Window(Rect(20, 4, 62, 12), "Multiple menus")
@@ -191,6 +192,7 @@ def screen_snapshot(width: int = 80, height: int = 25) -> str:
 
 
 def main() -> int:
+    take_keys_arg(sys.argv)  # --keys NAME picks the key profile
     terminal = open_terminal()
     terminal.depth = detect_depth()
     build_mmenu(terminal).run()

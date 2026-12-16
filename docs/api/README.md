@@ -23,8 +23,11 @@ event loop), `py_vision_free.views` and `py_vision_free.widgets`. Coordinates: `
 - [py_vision_free.help.model](py_vision_free.help.model.md) The help model: topics made of paragraphs, list items and literal blocks.
 - [py_vision_free.help.viewer](py_vision_free.help.viewer.md) The help views: a scrolling topic viewer and the window around it.
 - [py_vision_free.icons](py_vision_free.icons.md) Icons: named one-column glyphs with a unicode, a CP437 and an ASCII variant.
+- [py_vision_free.keys](py_vision_free.keys.md) The keys the user presses, shown as labels: nothing in an application hard-codes them.
 - [py_vision_free.platform](py_vision_free.platform.md) Platform backends and the common Terminal interface.
 - [py_vision_free.platform.headless](py_vision_free.platform.headless.md) An in-memory terminal for tests and snapshots.
+- [py_vision_free.platform.keyprofile](py_vision_free.platform.keyprofile.md) Key profiles: which physical key the user presses for a classic Turbo Vision key.
+- [py_vision_free.platform.keytranslate](py_vision_free.platform.keytranslate.md) Physical key -> logical key: the Esc-prefix fallback and the profile aliases.
 - [py_vision_free.platform.posix](py_vision_free.platform.posix.md) POSIX terminal backend (termios + select).
 - [py_vision_free.platform.termprofile](py_vision_free.platform.termprofile.md) Terminal profiles: what a given console can show and send.
 - [py_vision_free.platform.vtinput](py_vision_free.platform.vtinput.md) Decode a VT/xterm input byte stream into events.
@@ -44,6 +47,7 @@ event loop), `py_vision_free.views` and `py_vision_free.widgets`. Coordinates: `
 - [py_vision_free.widgets.diffview](py_vision_free.widgets.diffview.md) DiffView: a unified diff shown with colours, line numbers and word marks.
 - [py_vision_free.widgets.history](py_vision_free.widgets.history.md) History: recall lists for input lines.
 - [py_vision_free.widgets.inputline](py_vision_free.widgets.inputline.md) Single-line text input with horizontal scrolling and a simple selection.
+- [py_vision_free.widgets.keysview](py_vision_free.widgets.keysview.md) The read-only Keys screen (``Command.KEYS``, ``show_keys(program)``).
 - [py_vision_free.widgets.listbox](py_vision_free.widgets.listbox.md) List box with a focused item, scrolling and an optional linked scroll bar.
 - [py_vision_free.widgets.listviewer](py_vision_free.widgets.listviewer.md) Base list viewer with Turbo Vision semantics (multi-column, focus, range).
 - [py_vision_free.widgets.markdown](py_vision_free.widgets.markdown.md) Incremental markdown for chat output: feed chunks, get styled lines.
@@ -56,6 +60,7 @@ event loop), `py_vision_free.views` and `py_vision_free.widgets`. Coordinates: `
 - [py_vision_free.widgets.scroller](py_vision_free.widgets.scroller.md) Scroller: a view onto a larger area, kept in step with scroll bars.
 - [py_vision_free.widgets.spinner](py_vision_free.widgets.spinner.md) Numeric spin field: an input line restricted to a number.
 - [py_vision_free.widgets.static](py_vision_free.widgets.static.md) Static text and labels.
+- [py_vision_free.widgets.statusitem](py_vision_free.widgets.statusitem.md) The status-line item and the key-clash report (split from ``menu`` to keep both small).
 - [py_vision_free.widgets.tabs](py_vision_free.widgets.tabs.md) A dialog with a strip of tabs and one page per tab (our own design).
 - [py_vision_free.widgets.terminal](py_vision_free.widgets.terminal.md) TextDevice and Terminal: a scrolling text output view with bounded scroll-back.
 - [py_vision_free.widgets.transcript](py_vision_free.widgets.transcript.md) TranscriptView: a scrolling list of entries, as a chat window shows them.
