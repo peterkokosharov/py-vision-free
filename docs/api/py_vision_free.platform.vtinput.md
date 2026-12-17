@@ -60,6 +60,7 @@ parser can never wedge on them.
 - `ESC = 0x1B`
 - `MAX_PASTE_BYTES = 1024 * 1024`
 - `MAX_PARAM_DIGITS = 9`
+- `CTRL_PUNCT = {0x1C: "\\", 0x1D: "]", 0x1E: "^", 0x1F: "_"}`
 
 ---
 
