@@ -1168,6 +1168,9 @@ is_headless             True for the in-memory test terminal</code></pre>
 <h2 id="py_vision_free.platform.keyprofile-class-detection">class Detection</h2>
 <pre><code>Detection(profile: KeyProfile, base: str, overlays: tuple[str, ...] = (), source: str = &#x27;generic&#x27;, reasons: tuple[str, ...] = (), user_file: str = &#x27;&#x27;)</code></pre>
 <p>What <code>detect</code> decided: the merged <code>profile</code>, its <code>base</code> name, the <code>overlays</code> added, the <code>source</code> of the choice and the human <code>reasons</code> the Keys screen shows.</p>
+<h2 id="py_vision_free.platform.keyprofile-canon_key">canon_key</h2>
+<pre><code>canon_key(key: str, mods: Mod) -&gt; str</code></pre>
+<p>The one name of a key that terminals send as a control byte: plain <code>Ctrl+/</code> and <code>Ctrl+7</code> both arrive as 0x1F, so both are <code>Ctrl+_</code> (likewise Ctrl+4/5/6 are Ctrl+\, Ctrl+], Ctrl+^). Only an exact Ctrl (no Alt or Shift) is renamed.</p>
 <h2 id="py_vision_free.platform.keyprofile-parse_spec">parse_spec</h2>
 <pre><code>parse_spec(text: str) -&gt; tuple[str, Mod] | None</code></pre>
 <p><code>&quot;Alt-F3&quot;</code> / <code>&quot;ctrl+o&quot;</code> -&gt; <code>(&quot;F3&quot;, Mod.ALT)</code>, or None when <code>text</code> is not a key.</p>

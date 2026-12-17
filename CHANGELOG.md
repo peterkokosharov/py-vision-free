@@ -22,6 +22,10 @@ terminal.
 - New `Command.KEYS` and the read-only Keys screen (`widgets.keysview.show_keys`); `Command.KEYS_CHANGED`
   is broadcast when labels change. `key_conflicts` also reports a status key that a profile alias turns
   into another key. Help text may use `[[key:F1]]` and `[[cmd:QUIT]]`.
+- Control punctuation: the decoder now emits `Ctrl+\\`, `Ctrl+]`, `Ctrl+^`, `Ctrl+_` (bytes 0x1C-0x1F, dropped
+  before); `Ctrl+/` and `Ctrl+4..7` are read as the same keys in `keys.ini`/`parse_spec` (`keyprofile.canon_key`).
+- A menu shortcut whose key the terminal takes and that has no fallback shows `-` instead of nothing.
+- docs/KEYS.md: how the fast `Alt+1` and the slow `Esc`, `1` paths end, and the `[profile]` section.
 - `StatusItem` moved to `widgets/statusitem.py` (still importable from `widgets` and `widgets.menu`).
 - The demos use the new form, have a Keys entry and take `--keys NAME`.
 ## 1.0.1 (2026-11-29)

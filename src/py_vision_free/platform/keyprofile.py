@@ -38,6 +38,18 @@ _FKEY = re.compile(r"F([1-9]|1[0-9]|2[0-4])$")
 _MOD_PREFIX = re.compile(r"(ctrl|alt|shift)[-+]", re.IGNORECASE)
 
 
+_CTRL_SYNONYMS = {"/": "_", "4": "\\", "5": "]", "6": "^", "7": "_"}
+
+
+def canon_key(key: str, mods: Mod) -> str:
+    """The one name of a key that terminals send as a control byte: plain ``Ctrl+/`` and ``Ctrl+7``
+    both arrive as 0x1F, so both are ``Ctrl+_`` (likewise Ctrl+4/5/6 are Ctrl+\\, Ctrl+], Ctrl+^).
+    Only an exact Ctrl (no Alt or Shift) is renamed."""
+    if mods == Mod.CTRL:
+        return _CTRL_SYNONYMS.get(key, key)
+    return key
+
+
 def parse_spec(text: str) -> tuple[str, Mod] | None:
     """``"Alt-F3"`` / ``"ctrl+o"`` -> ``("F3", Mod.ALT)``, or None when ``text`` is not a key.
 
@@ -51,7 +63,7 @@ def parse_spec(text: str) -> tuple[str, Mod] | None:
         mods |= next(flag for word, flag, _n in _MODS if word == m.group(1).lower())
         text = text[m.end():]
     if len(text) == 1:
-        return (text.upper() if text.isalpha() else text), mods
+        return canon_key(text.upper() if text.isalpha() else text, mods), mods
     for name in _NAMED:
         if text.lower() == name.lower():
             return name, mods

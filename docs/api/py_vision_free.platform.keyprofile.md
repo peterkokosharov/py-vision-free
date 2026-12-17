@@ -36,6 +36,16 @@ Detection(profile: KeyProfile, base: str, overlays: tuple[str, ...] = (), source
 What :func:`detect` decided: the merged ``profile``, its ``base`` name, the ``overlays`` added,
 the ``source`` of the choice and the human ``reasons`` the Keys screen shows.
 
+## canon_key
+
+```
+canon_key(key: str, mods: Mod) -> str
+```
+
+The one name of a key that terminals send as a control byte: plain ``Ctrl+/`` and ``Ctrl+7``
+both arrive as 0x1F, so both are ``Ctrl+_`` (likewise Ctrl+4/5/6 are Ctrl+\, Ctrl+], Ctrl+^).
+Only an exact Ctrl (no Alt or Shift) is renamed.
+
 ## parse_spec
 
 ```

@@ -21,7 +21,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 
 from ..events import Event, EventKind, Mod, key_event
-from .keyprofile import KeyProfile, parse_spec, spec_of
+from .keyprofile import KeyProfile, canon_key, parse_spec, spec_of
 
 
 def inverse_aliases(profile: KeyProfile) -> dict[str, str]:
@@ -119,7 +119,7 @@ class KeyTranslator:
     def _alias(self, ev: Event) -> Event:
         if ev.kind != EventKind.KEY or not self._inverse:
             return ev
-        hit = self._inverse.get(spec_of(ev.key, ev.mods))
+        hit = self._inverse.get(spec_of(canon_key(ev.key, ev.mods), ev.mods))
         if hit is None:
             return ev
         return key_event(hit[0], hit[1])

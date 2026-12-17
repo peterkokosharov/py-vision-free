@@ -54,6 +54,19 @@ arrives as one burst and is not touched, so Alt+1..9 still select windows. A *lo
 `Program(esc_prefix_ms=200)` (env `PYVISION_ESC_PREFIX_MS`; 0 to 2000, 0 switches the fallback off); `Esc Esc` is
 one Esc at once. Headless programs do not hold Esc unless asked.
 
+Both paths of the same physical key press end cleanly, with no double event and no extra wait:
+- *Fast* (`Alt+1` sent as `ESC 1`, both bytes within the decoder's 50 ms escape timeout): the decoder
+  already makes one `Alt+1` event. It is not a lone Esc, so the translator does not hold it and it passes
+  at once (Alt+1 selects window 1).
+- *Slow or remote* (more than 50 ms between `ESC` and `1`): the decoder flushes a lone `Esc`; the translator
+  holds it up to `esc_prefix_ms` and the `1` that follows turns the pair into `F1`, with no wait once the
+  digit has arrived. So a lagging terminal gives `F1` where a fast one gives `Alt+1`, by design.
+
+Control punctuation: the bytes 0x1C-0x1F arrive as `Ctrl+\`, `Ctrl+]`, `Ctrl+^` and `Ctrl+_`. Terminals
+send the same bytes for `Ctrl+4`..`Ctrl+7`, and `Ctrl+/` often sends 0x1F, so in `keys.ini` (and in
+`parse_spec`/`norm_spec`) `Ctrl+/` and `Ctrl+7` are read as `Ctrl+_`, and `Ctrl+4`, `Ctrl+5`, `Ctrl+6` as
+`Ctrl+\`, `Ctrl+]`, `Ctrl+^`. Only exactly Ctrl (no Alt/Shift) is renamed.
+
 While a modal dialog is open, `Esc` then a letter is *not* Alt+letter (Esc reaches the dialog at once, so
 `Esc` then `y` cancels a Yes/No box); `Esc` then a digit is still an F-key.
 
@@ -66,8 +79,11 @@ environment variable `PYVISION_KEYS` (a profile name or the path of a keys file)
 (`WT_SESSION`, `TERM_PROGRAM`, `TERMINAL_EMULATOR`, `KONSOLE_VERSION`, `VTE_VERSION`, `TERM`), then the
 platform, then a generic xterm profile. `TMUX`, `STY` and `ZELLIJ` add the keys the multiplexer keeps.
 An optional `keys.ini` (`%APPDATA%\py-vision` on Windows, `$XDG_CONFIG_HOME/py-vision` or
-`~/.config/py-vision` elsewhere) adds your own aliases and keys you have confirmed work:
+`~/.config/py-vision` elsewhere) adds your own aliases and keys you have confirmed work; `[profile] name`
+forces a built-in profile (like `PYVISION_KEYS`) and is optional:
 
+    [profile]
+    name = vte
     [aliases]
     F1 = Alt+H, Esc 1
     [grabs]

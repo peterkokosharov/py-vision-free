@@ -81,7 +81,7 @@ class MenuItem:
         if norm_spec(self.shortcut) is not None:
             label = _keys.key_label(self.shortcut)  # a key: shown as this terminal needs it
             if label != _keys.logical_label(self.shortcut):
-                return label
+                return label or "-"  # grabbed, no fallback: a dash, so the gap is visible
         return self.shortcut  # other text, or the profile changes nothing: as written
 
     @property

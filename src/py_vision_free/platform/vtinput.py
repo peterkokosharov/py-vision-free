@@ -71,6 +71,11 @@ _CTRL_NAMES = {
 }
 
 
+# 0x1C..0x1F are Ctrl+\\, Ctrl+], Ctrl+^ and Ctrl+_ (also what Ctrl+4..7 and Ctrl+/ send). One
+# canonical name each; keyprofile.canon_key maps the synonyms so a keys.ini alias matches.
+_CTRL_PUNCT = {0x1C: "\\", 0x1D: "]", 0x1E: "^", 0x1F: "_"}
+
+
 class VTInputDecoder:
     """Turns the bytes a VT terminal sends into key, mouse and paste events; keeps an unfinished
     sequence for the next ``feed``."""
@@ -164,7 +169,9 @@ class VTInputDecoder:
             # Ctrl+letter: 0x01->A .. 0x1A->Z
             if 1 <= first <= 26:
                 return 1, [key_event(chr(ord("A") + first - 1), Mod.CTRL)]
-            return 1, []  # drop other controls
+            if first in _CTRL_PUNCT:
+                return 1, [key_event(_CTRL_PUNCT[first], Mod.CTRL)]
+            return 1, []  # drop other controls (0x00)
 
         # Printable: decode one UTF-8 character.
         text, length = self._decode_one(0)
