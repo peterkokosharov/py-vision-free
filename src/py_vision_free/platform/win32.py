@@ -41,6 +41,7 @@ from ..events import (
     mouse_event,
     resize_event,
 )
+from .vtinput import _CTRL_PUNCT  # 0x1C..0x1F -> Ctrl+\\ ] ^ _, the same names as the VT decoder
 
 # dwControlKeyState bits.
 RIGHT_ALT_PRESSED = 0x0001
@@ -202,6 +203,10 @@ def decode_key_record(vk: int, unicode_char: str, control_key_state: int,
     name = _VK_NAMES.get(vk)
     if name is not None:
         return key_event(name, mods)
+
+    # Ctrl+\\, Ctrl+], Ctrl+^, Ctrl+_ (Ctrl+/ and Ctrl+4..7 give the same characters).
+    if ctrl and not alt and len(unicode_char) == 1 and ord(unicode_char) in _CTRL_PUNCT:
+        return key_event(_CTRL_PUNCT[ord(unicode_char)], mods)
 
     # Alt+letter / Ctrl+letter by virtual key (layout independent).
     if 0x41 <= vk <= 0x5A and (alt or ctrl):

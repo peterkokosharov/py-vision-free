@@ -24,6 +24,10 @@ terminal.
   into another key. Help text may use `[[key:F1]]` and `[[cmd:QUIT]]`.
 - Control punctuation: the decoder now emits `Ctrl+\\`, `Ctrl+]`, `Ctrl+^`, `Ctrl+_` (bytes 0x1C-0x1F, dropped
   before); `Ctrl+/` and `Ctrl+4..7` are read as the same keys in `keys.ini`/`parse_spec` (`keyprofile.canon_key`).
+- Known limit (P3): a CSI-u terminal that reports `Ctrl+/` as `/` with Ctrl is only renamed to `Ctrl+_` for
+  aliases; without an alias the key stays `Ctrl+/`.
+- Windows console: `Ctrl+\\`, `Ctrl+]`, `Ctrl+^`, `Ctrl+_` get the same names as the VT decoder; `[grabs]` and
+  `[available]` in `keys.ini` are spelled canonically too.
 - A menu shortcut whose key the terminal takes and that has no fallback shows `-` instead of nothing.
 - docs/KEYS.md: how the fast `Alt+1` and the slow `Esc`, `1` paths end, and the `[profile]` section.
 - `StatusItem` moved to `widgets/statusitem.py` (still importable from `widgets` and `widgets.menu`).

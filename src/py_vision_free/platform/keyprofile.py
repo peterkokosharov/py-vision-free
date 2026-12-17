@@ -244,7 +244,8 @@ def read_user_file(path: Path, problems: list[str] | None = None) -> dict | None
     def keys_of(section: str) -> tuple[str, ...]:
         if not parser.has_section(section):
             return ()
-        return tuple(k for _o, v in parser.items(section) for k in _split(v))
+        found = (norm_spec(k) or k for _o, v in parser.items(section) for k in _split(v))
+        return tuple(found)  # spelled canonically, so ``ctrl-o`` blocks Ctrl+O and Ctrl+/ blocks Ctrl+_
     return {"name": parser.get("profile", "name", fallback=""), "aliases": aliases,
             "grabs": keys_of("grabs"), "available": keys_of("available")}
 
